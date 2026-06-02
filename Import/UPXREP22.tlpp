@@ -1,0 +1,345 @@
+#include "totvs.ch"
+
+/*/{Protheus.doc} UPXREP22
+	Reprocessamento do campo E1_NUMBCO (Nosso Numero) a partir de arquivo de texto
+
+	Posicoes do arquivo (separador ;):
+	[1] Contrato, [2] Prefixo, [3] Parcela, [4] Tipo
+	[8] Nosso Numero, [9] Portador (Banco), [10] Agencia, [11] Conta
+	[15] ID do Titulo (E1_XIDIMP)
+
+	Regras: Localiza titulo por E1_XIDIMP com E1_SALDO > 0; valida E1_PORTADO,
+	E1_AGEDEP, E1_CONTA; atualiza E1_NUMBCO quando preenchido com menos de 17 caracteres.
+
+	@type function
+	@version 1.0
+	@author Desenvolvedor
+	@since 05/02/2026
+/*/
+User Function UPXREP22()
+
+	Local aArea      := FWGetArea()
+	Local aAreaSE1   := SE1->(FWGetArea())
+	Local cArquivoRep := Space(400)
+	Local cDirDest   := Space(250)
+	Local cImgArq    := "icone_file.png"
+	Local cImgFileHover := "icone_file_foco.png"
+	Local oButton1   := Nil
+	Local oButton2   := Nil
+	Local oGet1      := Nil
+	Local oGet2      := Nil
+	Local oGroup1    := Nil
+	Local oBtnOrig   := Nil
+	Local oBtnDest   := Nil
+	Local oSay1      := Nil
+	Local oSay2      := Nil
+	Local oSay       := Nil
+	Local cCSSBtnFile := ""
+	Local oDlg        := Nil
+
+	DEFINE MSDIALOG oDlg TITLE "Reprocessamento E1_NUMBCO (Nosso Numero)" FROM 000, 000  TO 400, 600 COLORS 0, 16777215 PIXEL
+
+	@ 004, 003 GROUP oGroup1 TO 194, 296 PROMPT "Selecione" OF oDlg COLOR 0, 16777215 PIXEL
+
+	@ 024, 017 SAY oSay1 PROMPT "Arquivo de Reprocessamento" SIZE 057, 007 OF oDlg COLORS 0, 16777215 PIXEL
+	@ 022, 098 MSGET oGet1 VAR cArquivoRep SIZE 178, 010 OF oDlg COLORS 0, 16777215 PIXEL HASBUTTON
+
+	oBtnOrig := TButton():New(019, 275, "", oDlg, {|| cArquivoRep := cGetFile('*.csv', 'Selecione o arquivo para importacao', 16, , .T., GETF_LOCALHARD, .F., .T.)}, 22, 22, , , .F., .T., .F., , .F., , , .F.)
+
+	@ 039, 017 SAY oSay2 PROMPT "Diretorio do Log" SIZE 066, 007 OF oDlg COLORS 0, 16777215 PIXEL
+	@ 037, 098 MSGET oGet2 VAR cDirDest SIZE 177, 010 OF oDlg COLORS 0, 16777215 PIXEL HASBUTTON
+
+	oBtnDest := TButton():New(034, 275, "", oDlg, {|| cDirDest := cGetFile('*.csv', 'Selecione o diretorio de Destino', 16, , .F., nOr(GETF_LOCALHARD, GETF_RETDIRECTORY), .F., .T.)}, 22, 22, , , .F., .T., .F., , .F., , , .F.)
+
+	@ 176, 208 BUTTON oButton2 PROMPT "Processar" SIZE 037, 012 OF oDlg PIXEL ACTION Valida(cArquivoRep, cDirDest, oSay)
+	@ 176, 251 BUTTON oButton1 PROMPT "Cancelar" SIZE 037, 012 OF oDlg PIXEL ACTION oDlg:End()
+
+	cCSSBtnFile := "QPushButton {"
+	cCSSBtnFile += " background-image: url(rpo:" + cImgArq + ");background-repeat: none; margin: 2px;"
+	cCSSBtnFile += " border-width: 1px; border-radius: 0px; }"
+	cCSSBtnFile += "QPushButton:hover {"
+	cCSSBtnFile += " background-image: url(rpo:" + cImgFileHover + ");background-repeat: none; margin: 2px; cover"
+	cCSSBtnFile += " border-width: 1px; border-radius: 0px; }"
+
+	oBtnOrig:SetCss(cCSSBtnFile)
+	oBtnDest:SetCss(cCSSBtnFile)
+
+	ACTIVATE MSDIALOG oDlg CENTERED
+
+	FWRestArea(aAreaSE1)
+	FWRestArea(aArea)
+
+Return(Nil)
+
+/*/{Protheus.doc} Valida
+	Valida arquivo e diretorio do log antes do processamento
+
+	@type function
+	@param cArquivoRep, character, Arquivo de reprocessamento
+	@param cDirDest, character, Diretorio de destino do log
+	@param oSay, object, Objeto de loading
+	@return Nil
+/*/
+Static Function Valida(cArquivoRep, cDirDest, oSay)
+
+	Local aLog      := {}
+	Local lContinua := .T.
+	Local nAtualizados := 0
+
+	If lContinua .And. Empty(cArquivoRep)
+		MsgAlert("O campo <Arquivo de Reprocessamento> nao esta preenchido!")
+		lContinua := .F.
+	EndIf
+
+	If lContinua .And. Empty(cDirDest)
+		MsgAlert("O <Diretorio do Log> nao esta preenchido!")
+		lContinua := .F.
+	EndIf
+
+	If lContinua
+		FWMsgRun(, {|oSay| Processa(cArquivoRep, @aLog, @nAtualizados, oSay)}, 'Aguarde...', 'Processando arquivo - Reprocessamento E1_NUMBCO...')
+	EndIf
+
+	If lContinua .And. Len(aLog) > 0
+		FreeObj(oSay)
+		oSay := Nil
+		FWMsgRun(, {|oSay| GeraLog(cDirDest, aLog, oSay)}, 'Aguarde...', 'Gerando arquivo de Log...')
+	EndIf
+
+	If lContinua
+		FWAlertInfo("Processamento concluido! Titulos atualizados: " + cValToChar(nAtualizados))
+	EndIf
+
+Return(Nil)
+
+/*/{Protheus.doc} Processa
+	Processa o arquivo e atualiza E1_NUMBCO nos titulos que atendem os criterios
+
+	@type function
+	@param cArquivo, character, Caminho do arquivo
+	@param aLog, array, Array para o log (por referencia)
+	@param nAtualizados, numeric, Quantidade de titulos atualizados (por referencia)
+	@param oSay, object, Objeto para exibicao da evolucao
+	@return Nil
+/*/
+Static Function Processa(cArquivo, aLog, nAtualizados, oSay)
+
+	Local aArea      := GetArea()
+	Local aAreaSE1   := SE1->(GetArea())
+	Local aFile      := {}
+	Local aLinha     := {}
+	//Local cQuery     := ""
+	Local cIdTitulo  := ""
+	Local cNossoNum  := ""
+	Local cPortador  := ""
+	Local cAgencia   := ""
+	Local cConta     := ""
+	Local cHoraIni   := ""
+	Local cHoraFim   := ""
+	Local dDataProc  := dDataBase
+	Local nI         := 0
+	Local nLinhas    := 0
+	Local nRecno     := 0
+	Local oFile      := Nil
+
+	Default cArquivo   := ""
+	Default aLog       := {}
+	Default nAtualizados := 0
+
+	cHoraIni := Time()
+	AAdd(aLog, "=== INICIO DO PROCESSAMENTO ===")
+	AAdd(aLog, "Data: " + DtoC(dDataProc) + " - Hora Inicio: " + cHoraIni)
+	AAdd(aLog, "Arquivo: " + cArquivo)
+	AAdd(aLog, "")
+
+	oFile := FWFileReader():New(Lower(cArquivo))
+
+	If oFile:Open()
+
+		aFile := oFile:GetAllLines()
+		nLinhas := Len(aFile)
+
+		For nI := 1 To nLinhas
+
+			If oSay <> Nil
+				oSay:cCaption := "Linha " + cValToChar(nI) + " de " + cValToChar(nLinhas)
+				ProcessMessages()
+			EndIf
+
+			aLinha := StrToKArr(aFile[nI], ";")
+
+			If Len(aLinha) >= 15
+
+				cIdTitulo := AllTrim(aLinha[15])
+				cNossoNum := AllTrim(aLinha[8])
+				cPortador := AllTrim(aLinha[9])
+				cAgencia  := AllTrim(aLinha[10])
+				cConta    := AllTrim(aLinha[11])
+
+				If !Empty(cIdTitulo) .And. !Empty(cNossoNum)
+
+					nRecno := BuscaTitulo(cIdTitulo)
+
+					If nRecno > 0
+
+						SE1->(DbGoTo(nRecno))
+
+						// Valida E1_PORTADO, E1_AGEDEP, E1_CONTA
+						If AllTrim(SE1->E1_PORTADO) == AllTrim(cPortador) .And. ;
+						   AllTrim(SE1->E1_AGEDEP)  == AllTrim(cAgencia)  .And. ;
+						   AllTrim(SE1->E1_CONTA)   == AllTrim(cConta)
+
+							// Valida E1_NUMBCO preenchido e com menos de 17 caracteres
+							If !Empty(SE1->E1_NUMBCO) .And. Len(AllTrim(SE1->E1_NUMBCO)) < 17
+
+								If SE1->(RecLock("SE1", .F.))
+									SE1->E1_NUMBCO := cNossoNum
+									SE1->(MsUnlock())
+									nAtualizados++
+									AAdd(aLog, "OK;Contrato " + AllTrim(aLinha[1]) + ";Titulo " + cIdTitulo + ";E1_NUMBCO atualizado")
+								Else
+									AAdd(aLog, "ERRO;Contrato " + AllTrim(aLinha[1]) + ";Titulo " + cIdTitulo + ";Falha ao gravar")
+								EndIf
+
+							Else
+								AAdd(aLog, "IGN;Contrato " + AllTrim(aLinha[1]) + ";Titulo " + cIdTitulo + ";E1_NUMBCO nao atende criterio (vazio ou >= 17 caracteres)")
+							EndIf
+
+						Else
+							AAdd(aLog, "IGN;Contrato " + AllTrim(aLinha[1]) + ";Titulo " + cIdTitulo + ";Portador/Agencia/Conta nao conferem")
+						EndIf
+
+					Else
+						AAdd(aLog, "ERRO;Contrato " + AllTrim(aLinha[1]) + ";Titulo " + cIdTitulo + ";Titulo nao encontrado ou sem saldo em aberto")
+					EndIf
+
+				EndIf
+
+			Else
+				AAdd(aLog, "IGN;Linha " + cValToChar(nI) + ";Formato invalido (menos de 15 posicoes)")
+			EndIf
+
+		Next nI
+
+		oFile:Close()
+
+	Else
+		AAdd(aLog, "ERRO;Falha ao abrir o arquivo: " + cArquivo)
+	EndIf
+
+	cHoraFim := Time()
+	AAdd(aLog, "")
+	AAdd(aLog, "=== FIM DO PROCESSAMENTO ===")
+	AAdd(aLog, "Hora Fim: " + cHoraFim)
+	AAdd(aLog, "Total de titulos atualizados: " + cValToChar(nAtualizados))
+
+	RestArea(aAreaSE1)
+	RestArea(aArea)
+
+	FreeObj(oFile)
+	oFile := Nil
+
+Return(Nil)
+
+/*/{Protheus.doc} BuscaTitulo
+	Busca o Recno do titulo por E1_XIDIMP com E1_SALDO > 0
+
+	@type function
+	@param cIdTitulo, character, ID do titulo (E1_XIDIMP)
+	@return numeric, Recno do titulo ou 0 se nao encontrado
+/*/
+Static Function BuscaTitulo(cIdTitulo)
+
+	Local aArea  := GetArea()
+	Local aAreaSE1 := SE1->(GetArea())
+	Local cQuery := ""
+	Local nRecno := 0
+
+	Default cIdTitulo := ""
+
+	If Empty(cIdTitulo)
+		RestArea(aAreaSE1)
+		RestArea(aArea)
+		Return(0)
+	EndIf
+
+	If Select("TRBREC") > 0
+		TRBREC->(DbCloseArea())
+	EndIf
+
+	cQuery := " SELECT SE1.R_E_C_N_O_ RECSE1 "
+	cQuery += " FROM " + RetSQLName("SE1") + " SE1 "
+	cQuery += " WHERE SE1.D_E_L_E_T_  = ' ' "
+	cQuery += "   AND SE1.E1_XIDIMP   = '" + cIdTitulo + "' "
+	cQuery += "   AND SE1.E1_SALDO    > 0 "
+
+	cQuery := ChangeQuery(cQuery)
+	MPSysOpenQuery(cQuery, "TRBREC")
+
+	If TRBREC->(!Eof())
+		nRecno := TRBREC->RECSE1
+	EndIf
+
+	If Select("TRBREC") > 0
+		TRBREC->(DbCloseArea())
+	EndIf
+
+	RestArea(aAreaSE1)
+	RestArea(aArea)
+
+Return(nRecno)
+
+/*/{Protheus.doc} GeraLog
+	Gera arquivo de log com o processamento executado
+
+	@type function
+	@param cDirDest, character, Diretorio destino
+	@param aParam, array, Conteudo do log
+	@param oSay, object, Objeto para exibicao da evolucao
+	@return Nil
+/*/
+Static Function GeraLog(cDirDest, aParam, oSay)
+
+	Local aArea    := GetArea()
+	Local cArquivo := "log_upxrep22_e1numbco_" + CriaTrab(, .F.) + ".txt"
+	Local cArqGer  := ""
+	Local nI       := 0
+	Local oWriter  := Nil
+
+	Default cDirDest := ""
+	Default aParam   := {}
+
+	If Len(aParam) > 0
+
+		cArqGer := cDirDest + Iif(SubStr(AllTrim(cDirDest), Len(AllTrim(cDirDest))) == Iif(IsSrvUnix(), "/", "\"), cArquivo, Iif(IsSrvUnix(), "/", "\") + cArquivo)
+
+		If oSay <> Nil
+			oSay:cCaption := "Gerando arquivo: " + cArqGer
+			ProcessMessages()
+		EndIf
+
+		oWriter := FWFileWriter():New(cArqGer, .T.)
+
+		If !oWriter:Create()
+			MsgStop("Erro ao gerar o arquivo: " + CRLF + oWriter:Error():Message, "Atencao")
+		Else
+			For nI := 1 To Len(aParam)
+				If oSay <> Nil
+					oSay:cCaption := "Linha " + StrZero(nI, 6) + " de " + StrZero(Len(aParam), 6)
+					ProcessMessages()
+				EndIf
+				oWriter:Write(aParam[nI] + CRLF)
+			Next nI
+			oWriter:Close()
+			If MsgYesNo("Arquivo gerado: " + cArqGer + CRLF + "Deseja abrir?", "Atencao")
+				ShellExecute("OPEN", cArquivo, "", cDirDest, 1)
+			EndIf
+		EndIf
+
+	EndIf
+
+	RestArea(aArea)
+	FreeObj(oWriter)
+	oWriter := Nil
+
+Return(Nil)

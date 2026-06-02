@@ -1,0 +1,85 @@
+#include "totvs.ch"
+
+/*/{Protheus.doc} UPAXE906
+Retorna a quantidade de mensalidades pagas ou o valor do seguro
+tabelado por faixas de pagamento, consultando SE1 pela filial
+do contrato (UF2_MSFIL).
+@type function
+@version 1.0
+@author g.sampaio
+@since 24/04/2026
+@param cContrato, character, Codigo do contrato (UF2_CODIGO / E1_XCTRFUN)
+@param cTpRet, character, Tipo de retorno: "1" = valor tabelado por faixas | "2" = quantidade bruta de parcelas pagas
+@return numeric, Valor do seguro (cTpRet="1": 5000/10000/15000) ou count de parcelas pagas (cTpRet="2")
+/*/
+User Function UPAXE906(cContrato, cTpRet)
+
+	Local cQuery    := ""
+	Local cQryUF2   := ""
+	Local cFilialSE1 := xFilial("SE1")
+	Local nRetorno  := 0
+	Local nCountPag := 0
+
+	Default cContrato := ""
+	Default cTpRet    := "1" // Tipo de retorno 1 - Valor | 2 - Qtd Pag
+
+	// Busca a filial do contrato em UF2 para filtrar SE1 corretamente
+	// Limite de 1 linha: tratamento separado Oracle x SQL Server
+	If "ORACLE" $ Upper(TcGetDB())
+		cQryUF2 := " SELECT UF2.UF2_MSFIL FROM " + RetSQLName("UF2") + " UF2 "
+		cQryUF2 += " WHERE UF2.D_E_L_E_T_ = ' ' "
+		cQryUF2 += " AND UF2.UF2_FILIAL = '" + xFilial("UF2") + "' "
+		cQryUF2 += " AND UF2.UF2_CODIGO = '" + AllTrim(cContrato) + "' "
+		cQryUF2 += " AND ROWNUM <= 1 "
+	Else
+		cQryUF2 := " SELECT TOP 1 UF2.UF2_MSFIL FROM " + RetSQLName("UF2") + " UF2 "
+		cQryUF2 += " WHERE UF2.D_E_L_E_T_ = ' ' "
+		cQryUF2 += " AND UF2.UF2_FILIAL = '" + xFilial("UF2") + "' "
+		cQryUF2 += " AND UF2.UF2_CODIGO = '" + AllTrim(cContrato) + "' "
+	EndIf
+	cQryUF2 := ChangeQuery(cQryUF2)
+	MpSysOpenQuery(cQryUF2, "TRBUF2")
+	If TRBUF2->(!Eof())
+		cFilialSE1 := AllTrim(TRBUF2->UF2_MSFIL)
+	EndIf
+	dbSelectArea("TRBUF2")
+	dbCloseArea()
+
+	// query do relatorio - COUNT(1) tem plano mais enxuto em Oracle
+	cQuery := " SELECT "
+	cQuery += ' 	COUNT(*)		AS "COUNT_PAGOS" '
+	cQuery += " FROM " + RetSQLName("SE1") + " TITULOS_PAGOS "
+	cQuery += " WHERE TITULOS_PAGOS.D_E_L_E_T_ = ' ' "
+	cQuery += " AND TITULOS_PAGOS.E1_FILIAL = '" + cFilialSE1 + "' "
+	cQuery += " AND TITULOS_PAGOS.E1_XCTRFUN = '" + AllTrim(cContrato) + "' "
+	cQuery += " AND TITULOS_PAGOS.E1_BAIXA <> ' ' "
+	cQuery += " AND TITULOS_PAGOS.E1_TIPO NOT IN ('AB-','FB-','FC-','FU-' "
+	cQuery += " ,'PR','IR-','IN-','IS-','PI-','CF-','CS-','FE-' "
+	cQuery += " ,'IV-','RA','NCC','NDC') "
+
+	cQuery := ChangeQuery(cQuery)
+
+	MpSysOpenQuery(cQuery, "TRBPAG")
+
+	If TRBPAG->(!Eof())
+		nCountPag := TRBPAG->COUNT_PAGOS
+	EndIf
+	dbSelectArea("TRBPAG")
+	dbCloseArea()
+
+	If cTpRet == "1"
+
+		// Valor do seguro
+		If nCountPag >= 2 .And. nCountPag < 6
+			nRetorno := 5000
+		ElseIf nCountPag >= 6 .And. nCountPag < 12
+			nRetorno := 10000
+		ElseIf nCountPag >= 12
+			nRetorno := 15000
+		EndIf
+
+	Else        
+        nRetorno := nCountPag // Quantidade de parcelas pagas
+	EndIf
+
+Return(nRetorno)

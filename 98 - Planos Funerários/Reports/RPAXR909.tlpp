@@ -1,0 +1,505 @@
+#include "totvs.ch"
+#include "fwprintsetup.ch"
+#include "fileio.ch"
+#include "rptdef.ch"
+
+/*/{Protheus.doc} RFUNR909
+Relatório de Seguro AGF
+@type function
+@version 1.0
+@author g.sampaio
+@since 21/10/2022
+/*/
+User Function RFUNR909()
+
+	Local cRelatorio			:= "Seguro AGF"
+	Local cPerg         		:= "RFUNR909"
+	Local cCSSGroup				:= ""
+	Local cBotaoCSSCinza  		:= ""
+	Local cBotaoCSSAzul   		:= ""
+	Local cBotaoCSSVerde  		:= ""
+	Local cBotaoCSSLaranja  	:= ""
+	Local cBotaoCSSVermelho  	:= ""
+	Local oBtnSair      		:= Nil
+	Local oBtnPlanilha  		:= Nil
+	Local oBtnParametros		:= Nil
+	Local oGroupRel     		:= Nil
+	Local oSayRel       		:= Nil
+	Local oDlgRel       		:= Nil
+	Local oFontTitulo   		:= Nil
+	Local oCSSButtonVirtus		:= Nil
+
+	// chamo a classe de estilo CSS
+	oCSSButtonVirtus := CSSButtonVirtus():New()
+
+	// CSS do objeto group para colorir a borda
+	cCSSGroup 			:= oCSSButtonVirtus:CSSGroup()
+
+	// monto o CSS dos botoes
+	cBotaoCSSCinza  	:= oCSSButtonVirtus:CSSButtonGray()
+	cBotaoCSSAzul   	:= oCSSButtonVirtus:CSSButtonBlue()
+	cBotaoCSSVerde  	:= oCSSButtonVirtus:CSSButtonGreen()
+	cBotaoCSSLaranja  	:= oCSSButtonVirtus:CSSButtonOrange()
+	cBotaoCSSVermelho  	:= oCSSButtonVirtus:CSSButtonRed()
+
+	// crio o grupo de perguntas
+	AjustaSX1(cPerg)
+
+	While Pergunte(cPerg,.T.)
+
+		DEFINE MSDIALOG oDlgRel TITLE "Impressão de Relatório - " + cRelatorio FROM 000, 000  TO 200, 455 COLORS 0, 16777215 PIXEL
+
+		@ 003, 003 GROUP oGroupRel TO 095, 227 PROMPT "Impressão de Relatório - " + cRelatorio OF oDlgRel COLOR 0, 16777215 PIXEL
+		oGroupRel:oFont := oFontTitulo
+		oGroupRel:SetCss(cCSSGroup)
+
+		@ 023, 014 SAY oSayRel PROMPT "Este relatório tem como intuito a geracao do arquivo enviado a segurado" SIZE 205, 025 OF oDlgRel COLORS 0, 16777215 PIXEL
+
+		// botoes da rotina
+		@ 065, 010 BUTTON oBtnParametros    PROMPT "Parametros"     SIZE 040, 015 OF oDlgRel PIXEL ACTION(Pergunte(cPerg,.T.))
+		oBtnParametros:SetCss(cBotaoCSSCinza)
+
+		@ 065, 055 BUTTON oBtnPlanilha      PROMPT "Planilha"     	SIZE 040, 015 OF oDlgRel PIXEL ACTION(ValidParam(cRelatorio, 3))
+		oBtnPlanilha:SetCss(cBotaoCSSVerde)
+
+		@ 065, 100 BUTTON oBtnSair          PROMPT "Sair"           SIZE 030, 015 OF oDlgRel PIXEL ACTION(oDlgRel:End())
+		oBtnSair:SetCss(cBotaoCSSVermelho)
+
+		ACTIVATE MSDIALOG oDlgRel CENTERED
+
+	EndDo
+
+Return(Nil)
+
+/*/{Protheus.doc} ValidParam
+Funcao para validar a impressao
+@type function
+@version 1.0
+@author g.sampaio
+@since 04/12/2022
+@param nTipoImpressao, numeric, tipo de impressao
+@return logical, retorno logico para impressao
+/*/
+Static Function ValidParam(cRelatorio, nTipoImpressao)
+
+	Local aTitulo   := {}
+	Local lRetorno 	:= .T.
+
+	Default cRelatorio  := ""
+	Default nTipoImpressao	:= 0
+
+	If MV_PAR03 == 1
+
+		Aadd(aTitulo, "CPF") 				    // [1] cpf
+		Aadd(aTitulo, "NOME") 					// [2] Nome dependente
+		Aadd(aTitulo, "NASCIMENTO") 		    // [3] Data Nascimento
+		Aadd(aTitulo, "SEXO") 					// [4] Sexo
+		Aadd(aTitulo, "CAPITAL") 				// [5] Capital Segurado (R$)
+		Aadd(aTitulo, "CEP") 					// [6] CEP
+		Aadd(aTitulo, "COBRANCA") 				// [7] Endereco
+		Aadd(aTitulo, "NUMERO") 			    // [8] Numero
+		Aadd(aTitulo, "COMPLEMENTO") 			// [9] Complemento
+		Aadd(aTitulo, "BAIRRO") 				// [10] Bairro
+		Aadd(aTitulo, "MUNICPIO") 		        // [11] Municipio
+		Aadd(aTitulo, "UF") 			        // [12] UF
+
+	ElsE
+
+		Aadd(aTitulo, "CPF") 				    // [1] cpf
+		Aadd(aTitulo, "INSCRICAO") 				// [2] Inscricao
+		Aadd(aTitulo, "CODIGO") 				// [3] Codigo
+		Aadd(aTitulo, "DEPENDENTES") 			// [4] Nome dependente
+		Aadd(aTitulo, "PARENTESCO") 			// [5] Parentesco
+		Aadd(aTitulo, "GRAU") 				    // [6] Grau
+		Aadd(aTitulo, "NASCIMENTO") 		    // [7] Data Nascimento
+		Aadd(aTitulo, "IDADE") 		    		// [8] Idade
+		Aadd(aTitulo, "FALECIMENTO") 		    // [9] Data Falecimento
+		Aadd(aTitulo, "SEXO") 					// [10] Sexo
+		Aadd(aTitulo, "CAPITAL") 				// [11] Capital Segurado (R$)
+		Aadd(aTitulo, "CEP") 					// [12] CEP
+		Aadd(aTitulo, "COBRANCA") 				// [13] Endereco
+		Aadd(aTitulo, "NUMERO") 			    // [14] Numero
+		Aadd(aTitulo, "COMPLEMENTO") 			// [15] Complemento
+		Aadd(aTitulo, "BAIRRO") 				// [16] Bairro
+		Aadd(aTitulo, "MUNICPIO") 		        // [17] Municipio
+		Aadd(aTitulo, "UF") 			        // [18] UF
+
+	EndIf
+
+	// caso estiver tudo certo com os parametros do relatorio
+	if lRetorno
+
+		oProcess := MsNewProcess():New( { | lEnd | ProccesaRelatorio( @oProcess, @lEnd, nTipoImpressao, cRelatorio, aTitulo) }, cRelatorio, "Aguarde, processando os dados do relatorio...", .F. )
+		oProcess:Activate()
+
+	else
+		MsgAlert("Não existem dados para a impressão do relatório!")
+	endIf
+
+
+Return(lRetorno)
+
+/*/{Protheus.doc} ProccesaRelatorio
+Rotina de processamento para a impressao do relatorio
+@type function
+@version 1.0
+@author g.sampaio
+@since 25/05/2021
+@param oProcess, object, objeto da barra de processamento
+@param lEnd, logical, variavel logica para indicar se finaliza ou não a impressão
+@param cRelatorio, character, nome do relatorio
+@param nTipoImpressao, numeric, tipo de impressao 1=Planilha;2=PDF
+@param aTitulo, array, titulos do relatorio
+/*/
+Static Function ProccesaRelatorio( oProcess, lEnd, nTipoImpressao, cRelatorio, aTitulo )
+
+	Local aDados			As Array
+	Local aInformacao		As Array
+
+	Default cRelatorio		:= ""
+	Default aTitulo			:= {}
+
+	// atribui valor inicial as variaveis
+	aDados 			:= {}
+	aInformacao		:= {}
+
+	// funcao para gerar os dados
+	aInformacao := GeraDados(nTipoImpressao)
+
+	// verifico se tem dados para serem impressos
+	if Len(aInformacao) > 0
+
+		// atualizo o objeto de processamento
+		oProcess:IncRegua1('Consultando dados para o impressão...')
+
+		aDados := U_UTrataDados(aTitulo, aInformacao)
+
+		// verifico se tenho dados para a impressao
+		if Len(aDados) > 0
+
+			// atualizo o objeto de processamento
+			oProcess:IncRegua1('Impressão em Planilha...')
+
+			// atualizo o objeto de processamentp
+			oProcess:SetRegua2(Len(aDados))
+
+			GeraPlanilha( @oProcess, @lEnd, cRelatorio + " - " + iif(MV_PAR03==1,"Titulares","Dependentes"), aTitulo, aDados )
+
+		endIf
+
+	Else
+		MsgAlert("Não existem dados para geração do relatório!")
+
+	endIf
+
+Return(Nil)
+
+/*/{Protheus.doc} GeraDados
+funcao para a geracao de dados
+@type function
+@version 1.0
+@author g.sampaio
+@since 28/06/2021
+@param oTempTipo, object, objeto do tipo de vendedores
+@param oTempDetalhes, object, objeto do tipo de detalhes
+@return array, array de dados do retorno
+/*/
+Static Function GeraDados(nTipoImpressao)
+
+	Local aArea                 := GetArea()
+	Local aAux 					:= {}
+	Local aRetorno              := {}
+	Local aDados          		:= {}
+	Local dDeDataVigencia    	:= StoD("")
+	Local dAteDataVigencia   	:= StoD("")
+	Local nTipoRelatorio 		:= 0
+	Local cQuery 				:= ""
+	Local cCapital				:= ""
+	Local cTipoAGF				:= ""
+	Local cProdsAgf 			:= SuperGetMV("MV_XPROAGF",.F., "002501;002502;002503;002504;002505")
+	Local cPrAGF1				:= SuperGetMV("MV_XPRAGF1",.F., "002501")
+	Local cPrAGF2				:= SuperGetMV("MV_XPRAGF2",.F., "002502")
+	Local cPrAGF3				:= SuperGetMV("MV_XPRAGF3",.F., "002503")
+	Local cPrAGFX1				:= SuperGetMV("MV_XPAGFX1",.F., "002504")
+	Local cPrAGFX2				:= SuperGetMV("MV_XPAGFX2",.F., "002505")
+	Local cGrauSeg				:= SuperGetMV("MV_XAGRGRA",.F., "CO;FI")
+	Local dDataBase				:= Date()
+	Local lContinua				:= .T.
+	Local cQryTit				:= ""
+
+	Default nTipoImpressao  := 0
+
+	// -- AGF-1 - 002501
+	// -- AGF-2 - 002502
+	// -- AGF-3 - 002503
+	// -- AGFX-1 - 002504
+	// -- AGFX-2 - 002505
+	// ----- idades
+	// - beneficiarios
+	// - titular, conjuge e filhos
+	// - conjuge - limite de idade acima de 60 anos e titular falecido (nao tem seguro)
+	// - filhos - limite de idade 21 anos
+
+	// verifico se o array de parametros tem informacoes
+	// preenche os parametros para validacao
+	dDeDataVigencia  	:= MV_PAR01
+	dAteDataVigencia 	:= iif(!Empty(MV_PAR02), MV_PAR02, dDataBase)
+	nTipoRelatorio  	:= MV_PAR03
+
+	//------------------------------------
+	//Executa query para leitura da tabela
+	//------------------------------------
+	If Select("TMPOBT") > 0
+		TMPOBT->( DbCloseArea() )
+	EndIf
+
+	cQuery := " SELECT "
+	cQuery += "     CLIENTE.A1_CGC AS CPF, "
+	cQuery += "     CONTRATO.UF2_CODIGO AS INSCRICAO, "
+	cQuery += "     ASSOCIADOS.UF4_ITEM AS CODIGO, "
+	cQuery += "     ASSOCIADOS.UF4_NOME AS NOME, "
+	cQuery += "     ASSOCIADOS.UF4_GRAU AS PARENTESCO, "
+	cQuery += "     ASSOCIADOS.UF4_DTNASC AS DATA_NASC, "
+	cQuery += "     ASSOCIADOS.UF4_FALECI AS DATA_FALEC, "
+	cQuery += "     ASSOCIADOS.UF4_SEXO AS SEXO, "
+	cQuery += "     CLIENTE.A1_CEP AS CEP, "
+	cQuery += "     CLIENTE.A1_END AS ENDERECO, "
+	cQuery += "     CLIENTE.A1_XNR AS NUMERO, "
+	cQuery += "     CLIENTE.A1_COMPLEM AS COMPLEMENTO, "
+	cQuery += "     CLIENTE.A1_BAIRRO AS BAIRRO, "
+	cQuery += "     CLIENTE.A1_MUN AS CIDADE, "
+	cQuery += "     CLIENTE.A1_EST AS UF, "
+	cQuery += "     PRODUTO.UF3_PROD AS TIPOAGF "
+	cQuery += " FROM " + RetSQLName("UF4") + " ASSOCIADOS "
+	cQuery += " INNER JOIN " + RetSQLName("UF2") + " CONTRATO "
+	cQuery += "     ON CONTRATO.D_E_L_E_T_ = '' "
+	cQuery += "    AND CONTRATO.UF2_FILIAL = ASSOCIADOS.UF4_FILIAL "
+	cQuery += "    AND CONTRATO.UF2_CODIGO = ASSOCIADOS.UF4_CODIGO "
+	cQuery += "    AND CONTRATO.UF2_PLNEMP <> 'S' "
+	cQuery += "    AND CONTRATO.UF2_STATUS NOT IN ('C', 'F') "
+	cQuery += "    AND CONTRATO.UF2_XBLOQ <> 'S' "
+	cQuery += " INNER JOIN " + RetSQLName("SA1") + " CLIENTE "
+	cQuery += "     ON CLIENTE.D_E_L_E_T_ = '' "
+	cQuery += "    AND CLIENTE.A1_FILIAL = '" + xFilial("SA1") + "' "
+	cQuery += "    AND CLIENTE.A1_COD = CONTRATO.UF2_CLIENT "
+	cQuery += "    AND CLIENTE.A1_LOJA = CONTRATO.UF2_LOJA "
+	cQuery += " INNER JOIN ( "
+	cQuery += "     SELECT UF3G.UF3_FILIAL, UF3G.UF3_CODIGO, MIN(UF3G.UF3_PROD) AS UF3_PROD "
+	cQuery += "     FROM " + RetSQLName("UF3") + " UF3G "
+	cQuery += "     WHERE UF3G.D_E_L_E_T_ = ' ' "
+	cQuery += "     AND UF3G.UF3_PROD IN " + FormatIN(AllTrim(cProdsAgf), ";") + " "
+	cQuery += "     GROUP BY UF3G.UF3_FILIAL, UF3G.UF3_CODIGO "
+	cQuery += " ) PRODUTO "
+	cQuery += "     ON PRODUTO.UF3_FILIAL = CONTRATO.UF2_FILIAL "
+	cQuery += "    AND PRODUTO.UF3_CODIGO = CONTRATO.UF2_CODIGO "
+	cQuery += " WHERE ASSOCIADOS.D_E_L_E_T_ = '' "
+
+	If MV_PAR03 == 1 // Titular
+		cQuery += "   AND ASSOCIADOS.UF4_TIPO = '3' "
+	Else
+		cQuery += "   AND ASSOCIADOS.UF4_TIPO <> '3' "
+	EndIf
+
+	If MV_PAR03 == 2 // Dependentes
+		cQuery += "  AND ASSOCIADOS.UF4_GRAU IN " + FormatIN(cGrauSeg, ";") + " "
+	EndIf
+
+	cQuery += "   AND (ASSOCIADOS.UF4_FALECI = '' OR ASSOCIADOS.UF4_FALECI BETWEEN '" + DtoS(dDeDataVigencia) + "' AND '" + DtoS(dAteDataVigencia) + "') "
+
+	cQuery += " ORDER BY ASSOCIADOS.UF4_NOME "
+
+	// trato a query
+	cQuery := ChangeQuery(cQuery)
+
+	MemoWrite( GetTempPath() + "RPAXR909_" + DtoS(dDataBase) + StrTran(Time(),":","") + ".txt", cQuery)
+
+	MPSysOpenQuery( cQuery, 'TMPOBT' )
+
+	While TMPOBT->(!Eof())
+
+		lContinua 	:= .T.
+		cQryTit		:= ""
+		cCapital	:= ""
+
+		// -- Capital Segurado
+		cCapital := U_UPAXE905(TMPOBT->INSCRICAO, "2")
+
+		If MV_PAR03 == 1
+
+			aAux := {}
+			aAdd( aAux, TMPOBT->CPF )				// [1] cpf
+			aAdd( aAux, TMPOBT->NOME ) 		// [2] Inscricao
+			aAdd( aAux, StoD(TMPOBT->DATA_NASC) ) 	// [3] Data Nascimento
+
+			If TMPOBT->SEXO == "M"
+				aAdd( aAux, "MASCULINO" ) // [4] sexo
+			ElseIf TMPOBT->SEXO == "F"
+				aAdd( aAux, "FEMININO" ) // [4] sexo
+			Else
+				aAdd( aAux, "-" ) // [4] sexo
+			endIf
+
+			aAdd( aAux, "R$ " + AllTrim(cCapital) ) // [5] Capital Segurado (R$)
+			aAdd( aAux, TMPOBT->CEP ) // [6] CEP
+			aAdd( aAux, TMPOBT->ENDERECO ) // [7] Endereco
+			aAdd( aAux, TMPOBT->NUMERO ) // [8] Numero
+			aAdd( aAux, TMPOBT->COMPLEMENTO ) // [9] Complemento
+			aAdd( aAux, TMPOBT->BAIRRO ) // [10] Bairro
+			aAdd( aAux, TMPOBT->CIDADE ) // [11] Municipio
+			aAdd( aAux, TMPOBT->UF ) // [12] UF
+
+			aAdd( aDados, aAux)
+
+		Else
+
+			If MV_PAR03 == 2 .And. TMPOBT->PARENTESCO == "FI"
+				If DateDiffYear(dAteDataVigencia, StoD(TMPOBT->DATA_NASC)) > 21
+					lContinua := .F.
+				EndIf
+			EndIf
+
+			If MV_PAR03 == 2 .And. lContinua .And. TMPOBT->PARENTESCO == "CO"
+
+				cQryTit := " SELECT UF4.UF4_NOME, UF4.UF4_DTNASC, UF4.UF4_FALECI FROM " + RetSQLName("UF4") + " UF4 "
+				cQryTit += " WHERE UF4.D_E_L_E_T_ = ' ' "
+				cQryTit += " AND UF4.UF4_CODIGO = '" + TMPOBT->INSCRICAO + "' "
+				cQryTit += " AND UF4.UF4_TIPO = '3' "
+				cQryTit += " AND UF4.UF4_FALECI <> ' ' "
+				cQryTit += " AND UF4.UF4_FALECI BETWEEN '" + DtoS(dDeDataVigencia) + "' AND '" + DtoS(dAteDataVigencia) + "' "
+				cQryTit += " AND TRUNC(MONTHS_BETWEEN(TO_DATE(UF4.UF4_FALECI,'YYYYMMDD'), TO_DATE(UF4.UF4_DTNASC,'YYYYMMDD'))/12) > 60 "
+
+				cQryTit := ChangeQuery(cQryTit)
+
+				MpSysOpenQuery(cQryTit, "TRBTIT")
+
+				If TRBTIT->(!Eof())
+					lContinua := .F.
+				EndIf
+			EndIf
+
+			If lContinua
+
+				If !Empty(TMPOBT->TIPOAGF)
+					If cPrAGF1 == AllTrim(TMPOBT->TIPOAGF)
+						cTipoAGF := "AGF-1"
+					ElseIf cPrAGF2 == AllTrim(TMPOBT->TIPOAGF)
+						cTipoAGF := "AGF-2"
+					ElseIf cPrAGF3 == AllTrim(TMPOBT->TIPOAGF)
+						cTipoAGF := "AGF-3"
+					ElseIf cPrAGFX1 == AllTrim(TMPOBT->TIPOAGF)
+						cTipoAGF := "AGFX-1"
+					ElseIf cPrAGFX2 == AllTrim(TMPOBT->TIPOAGF)
+						cTipoAGF := "AGFX-2"
+					Else
+						cTipoAGF := ""
+					EndIf
+				Else
+					cTipoAGF := ""
+				EndIf
+
+				aAux := {}
+				aAdd( aAux, TMPOBT->CPF )		// [1] cpf
+				aAdd( aAux, TMPOBT->INSCRICAO ) // [2] Inscricao
+				aAdd( aAux, cTipoAGF ) 			// [3] Codigo
+				aAdd( aAux, TMPOBT->NOME )		// [4] Nome dependente
+
+				If AllTrim(TMPOBT->PARENTESCO) == "OU"
+					aAdd( aAux, "TITULAR" ) // [5] Grau
+					aAdd( aAux, "TI" ) // [6] Parentesco
+				Else
+					aAdd( aAux, UPPER(U_UGetGrauPar(.T., .F., TMPOBT->PARENTESCO)) ) // [5] Grau
+					aAdd( aAux, TMPOBT->PARENTESCO ) // [6] Parentesco
+				EndIf
+				aAdd( aAux, StoD(TMPOBT->DATA_NASC) ) // [7] Data Nascimento
+				aAdd( aAux, iif(!Empty(TMPOBT->DATA_FALEC), DateDiffYear(StoD(TMPOBT->DATA_FALEC), StoD(TMPOBT->DATA_NASC)), DateDiffYear(dAteDataVigencia, StoD(TMPOBT->DATA_NASC))) ) // [8] Idade
+				aAdd( aAux, StoD(TMPOBT->DATA_FALEC) ) // [9] Data Falecimento
+
+				If TMPOBT->SEXO == "M"
+					aAdd( aAux, "MASCULINO" ) // [5] sexo
+				ElseIf TMPOBT->SEXO == "F"
+					aAdd( aAux, "FEMININO" ) // [5] sexo
+				Else
+					aAdd( aAux, "-" ) // [5] sexo
+				endIf
+
+				aAdd( aAux, "R$ " + AllTrim(cCapital) ) // [11] Capital Segurado (R$)
+				aAdd( aAux, TMPOBT->CEP ) // [12] CEP
+				aAdd( aAux, TMPOBT->ENDERECO ) // [13] Endereco
+				aAdd( aAux, TMPOBT->NUMERO ) // [14] Numero
+				aAdd( aAux, TMPOBT->COMPLEMENTO ) // [15] Complemento
+				aAdd( aAux, TMPOBT->BAIRRO ) // [16] Bairro
+				aAdd( aAux, TMPOBT->CIDADE ) // [17] Municipio
+				aAdd( aAux, TMPOBT->UF ) // [18] UF
+
+				aAdd( aDados, aAux)
+
+			EndIf
+
+		EndIf
+
+		TMPOBT->( DbSkip() )
+	EndDo
+
+	If Len(aDados) > 0
+		aRetorno := aDados
+	EndIf
+
+	RestArea(aArea)
+
+Return(aRetorno)
+
+/*/{Protheus.doc} AjustaSX1
+Função que cria as perguntas na SX1.	
+@type function
+@version 1.0  
+@author Wellington Gonçalves
+@since 24/02/2016
+@param cPerg, character, Grupo de Perguntas
+/*/
+Static Function AjustaSX1(cPerg)
+
+	Local aRegs		:= {}
+
+	Default cPerg	:= ""
+
+	// verifico se o nome do grupo de pergunta foi passado
+	if !Empty(cPerg)
+
+		// parametros SX1
+		aAdd(aRegs,{cPerg,'01','Vigencia De'        ,'','','mv_ch1','D', 08 , 0, 0, 'G','','mv_par01','','','','','',''})
+		aAdd(aRegs,{cPerg,'02','Vigencia Ate'       ,'','','mv_ch2','D', 08 , 0, 0, 'G','','mv_par02','','','','','',''})
+		aAdd(aRegs,{cPerg,'03','Tipo?'              ,'','','mv_ch3','N', 02 , 0, 0, 'N','','mv_par03','Titular','Beneficiarios','','','',''})
+
+		// cria os dados da SX1
+		U_CriaSX1( aRegs )
+
+	endIf
+
+Return(Nil)
+
+/*/{Protheus.doc} GeraPlanilha
+Funcao para gerar a Planilha em Excell a partir dos dados
+@type function
+@version 1.0
+@author g.sampaio
+@since 17/12/2020
+@param aDados, array, Array de Dados do relatorio
+/*/
+Static Function GeraPlanilha( oProcess, lEnd, cRelatorio, aTitulo, aDados)
+
+	Local oVirtusRelPlanilha		As Object
+
+	Default cRelatorio	:= ""
+	Default aTitulo		:= {}
+	Default aDados		:= {}
+
+	// atribuo valor as variaveis
+	oVirtusRelPlanilha	:= Nil
+
+	// inicio a classe de geracao de planilha
+	oVirtusRelPlanilha := VirtusRelPlanilha():New()
+
+	// faco a impressao da planilha
+	oVirtusRelPlanilha:Imprimir( @oProcess, @lEnd, cRelatorio, aTitulo, aDados )
+
+Return(Nil)

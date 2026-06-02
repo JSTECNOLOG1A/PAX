@@ -1,0 +1,93 @@
+#include "totvs.ch"
+
+/*/{Protheus.doc} UPAXE905
+Retorna o valor do seguro do contrato, conforme o produto
+identificado em UF3 e as faixas de pagamento calculadas por UPAXE906.
+@type function
+@version 1.0
+@author g.sampaio
+@since 17/09/2025
+@param cContrato, character, Codigo do contrato (UF2_CODIGO)
+@param cTipoRet, character, Tipo de retorno: "1" = texto "SEGURO DE R$ X" | "2" = valor formatado em moeda
+@return character, Valor do seguro formatado conforme cTipoRet, ou vazio se nao houver seguro
+/*/
+User Function UPAXE905(cContrato, cTipoRet)
+
+	Local cRetorno := ""
+	Local nRetorno := 0
+
+	Default cContrato 	:= ""
+	Default cTipoRet 	:= "1" // Tipo de retorno 1 - Texto | 2 - Valor
+
+	nRetorno := SeguroUF3(cContrato)
+
+	If nRetorno > 0
+		If cTipoRet == "2"
+			cRetorno := Transform(nRetorno, "@E 999,999.99")
+		Else
+			cRetorno := "SEGURO DE R$ " + AllTrim(Transform(nRetorno, "@E 999,999.99"))
+		EndIf
+	Else
+		If cTipoRet == "2"
+			cRetorno := Transform(0, "@E 999,999.99")
+		Else
+			cRetorno := ""
+		EndIf
+	EndIf
+
+Return(cRetorno)
+
+/*/{Protheus.doc} SeguroUF3
+Consulta UF3 para identificar o produto do contrato e retorna
+o valor numerico do seguro correspondente.
+@type function
+@version 1.0
+@author g.sampaio
+@since 17/09/2025
+@param cContrato, character, Codigo do contrato (UF2_CODIGO)
+@return numeric, Valor do seguro: ANG1 (por faixas via UPAXE906), ANG2/ANG3 (10000), AGF (3000), 0 se nao encontrado
+/*/
+Static Function SeguroUF3(cContrato)
+
+	Local cQuery    := ""
+	Local cProdsAng := SuperGetMV("MV_XPROANG",.F., "002593;002594;002595")
+	Local cPrdAng1  := SuperGetMV("MV_XPRANG1",.F., "002593")
+	Local cPrdAng2  := SuperGetMV("MV_XPRANG2",.F., "002594")
+	Local cPrdAng3  := SuperGetMV("MV_XPRANG3",.F., "002595")
+	Local cProdsAgf := SuperGetMV("MV_XPROAGF",.F., "002501;002502;002503;002504;002505")
+	Local nRetorno  := 0
+
+	Default cContrato := ""
+
+	cQuery := " SELECT DISTINCT UF3.UF3_PROD FROM " + RetSQLName("UF3") + " UF3 "
+	cQuery += " WHERE UF3.D_E_L_E_T_ = ' ' "
+	cQuery += " AND UF3.UF3_FILIAL = '" + xFilial("UF3") + "' "
+	cQuery += " AND UF3.UF3_CODIGO = '" + AllTrim(cContrato) + "' "
+	cQuery += " AND UF3.UF3_PROD IN " + FormatIN(AllTrim(cProdsAng) + ";" + AllTrim(cProdsAgf), ";") + " "
+
+	cQuery := ChangeQuery(cQuery)
+
+	MpSysOpenQuery(cQuery, "TRBUF3")
+
+	If TRBUF3->(!Eof())
+		While TRBUF3->(!Eof())
+
+			If cPrdAng1 == AllTrim(TRBUF3->UF3_PROD)
+				nRetorno   := U_UPAXE906(cContrato) // Produto ANG
+			ElseIf cPrdAng2 == AllTrim(TRBUF3->UF3_PROD)
+				nRetorno   := 10000 // Produto ANG
+			ElseIf cPrdAng3 == AllTrim(TRBUF3->UF3_PROD)
+				nRetorno   := 10000 // Produto ANG
+			ElseIf AllTrim(TRBUF3->UF3_PROD) $ cProdsAgf
+				nRetorno    := 3000 // Produto AGF
+			EndIf
+
+			TRBUF3->(DBSkip())
+		EndDo
+	EndIf
+
+	If Select("TRBUF3") > 0 
+		TRBUF3->(DbCloseArea())
+	EndIf
+
+Return(nRetorno)

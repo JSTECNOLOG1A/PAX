@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "fonte": "Protheus",
+    "modulo": "Compras",
+    "atualizado": "20260529T143000",
+    "demo": true
+  },
+  "kpis": {
+    "pedidosAbertos": 847,
+    "valorPedidos": 2487500,
+    "ticketMedio": 2936.84,
+    "pctAtrasoEntrega": 12.4,
+    "leadTimeMedioDias": 3.2,
+    "fornecedoresAtivos": 126
+  },
+  "porFilial": [
+    { "filial": "SP01", "pedidos": 312, "valor": 892400, "atrasoPct": 8.2 },
+    { "filial": "RJ02", "pedidos": 198, "valor": 541200, "atrasoPct": 14.1 },
+    { "filial": "BH03", "pedidos": 167, "valor": 438900, "atrasoPct": 11.0 },
+    { "filial": "DF04", "pedidos": 170, "valor": 615000, "atrasoPct": 16.8 }
+  ],
+  "evolucaoMensal": [
+    { "anoMes": "2026-01", "pedidos": 620, "valor": 1820000 },
+    { "anoMes": "2026-02", "pedidos": 710, "valor": 2010000 },
+    { "anoMes": "2026-03", "pedidos": 780, "valor": 2195000 },
+    { "anoMes": "2026-04", "pedidos": 820, "valor": 2310000 },
+    { "anoMes": "2026-05", "pedidos": 847, "valor": 2487500 }
+  ],
+  "topFornecedores": [
+    { "fornecedor": "FORN001 - Papelaria Central", "valor": 412000, "pedidos": 89 },
+    { "fornecedor": "FORN014 - Tech Supply Ltda", "valor": 388500, "pedidos": 54 },
+    { "fornecedor": "FORN022 - Log?stica Norte", "valor": 301200, "pedidos": 112 },
+    { "fornecedor": "FORN031 - Materiais Sul", "valor": 276800, "pedidos": 67 },
+    { "fornecedor": "FORN008 - Equipamentos MG", "valor": 254100, "pedidos": 41 }
+  ]
+}

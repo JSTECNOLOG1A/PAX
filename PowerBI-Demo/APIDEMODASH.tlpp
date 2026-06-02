@@ -1,0 +1,116 @@
+#INCLUDE "TOTVS.CH"
+#INCLUDE "RESTFUL.CH"
+
+/*
+    WebService: APIDemoDash
+    Demonstração — API REST para consumo por Power BI (Compras / Pedidos).
+
+    Endpoints (GET, JSON):
+      /rest/APIDemoDash/dashboard   — payload completo (KPIs + séries)
+      /rest/APIDemoDash/kpis        — apenas indicadores
+
+    Produção: substitua DemoDashBuild() por consulta real (SC7/SC1 etc.)
+    e remova o campo meta.demo.
+
+    Autor: Jean Oliveira (demo Cursor)
+    Data: 29/05/2026
+*/
+
+WSRESTFUL APIDemoDash DESCRIPTION "Demo Power BI — dashboard Compras"
+    WSGET dashboard
+    WSGET kpis
+END WSRESTFUL
+
+WSMETHOD dashboard WSGET WSSERVICE APIDemoDash
+    Local oPayload := DemoDashBuild( .T. )
+    ::SetContentType( "application/json" )
+    ::SetResponse( oPayload:ToJson() )
+Return .T.
+
+WSMETHOD kpis WSGET WSSERVICE APIDemoDash
+    Local oPayload := DemoDashBuild( .F. )
+    ::SetContentType( "application/json" )
+    ::SetResponse( oPayload:ToJson() )
+Return .T.
+
+/* Monta JSON de demonstração (estrutura pensada para Power BI) */
+Static Function DemoDashBuild( lFull as Logical )
+    Local oRoot   := JsonObject():New()
+    Local oMeta   := JsonObject():New()
+    Local oKpis   := JsonObject():New()
+    Local aFilial := {}
+    Local aMes    := {}
+    Local aForn   := {}
+    Local nI      := 0
+
+    oMeta["fonte"]       := "Protheus"
+    oMeta["modulo"]      := "Compras"
+    oMeta["empresa"]     := cEmpAnt
+    oMeta["filial"]      := cFilAnt
+    oMeta["atualizado"]  := DtoS( Date() ) + "T" + Time()
+    oMeta["demo"]        := .T.
+    oMeta["instrucao"]   := "Dados fictícios para POC. Troque DemoDashBuild por SQL em produção."
+
+    oKpis["pedidosAbertos"]    := 847
+    oKpis["valorPedidos"]      := 2487500.00
+    oKpis["ticketMedio"]       := 2936.84
+    oKpis["pctAtrasoEntrega"]  := 12.4
+    oKpis["leadTimeMedioDias"] := 3.2
+    oKpis["fornecedoresAtivos"] := 126
+
+    oRoot["meta"] := oMeta
+    oRoot["kpis"] := oKpis
+
+    If lFull
+        aFilial := { ;
+            { "filial", "SP01", "pedidos", 312, "valor", 892400.00, "atrasoPct", 8.2 }, ;
+            { "filial", "RJ02", "pedidos", 198, "valor", 541200.00, "atrasoPct", 14.1 }, ;
+            { "filial", "BH03", "pedidos", 167, "valor", 438900.00, "atrasoPct", 11.0 }, ;
+            { "filial", "DF04", "pedidos", 170, "valor", 615000.00, "atrasoPct", 16.8 } ;
+        }
+
+        aMes := { ;
+            { "anoMes", "2026-01", "pedidos", 620, "valor", 1820000.00 }, ;
+            { "anoMes", "2026-02", "pedidos", 710, "valor", 2010000.00 }, ;
+            { "anoMes", "2026-03", "pedidos", 780, "valor", 2195000.00 }, ;
+            { "anoMes", "2026-04", "pedidos", 820, "valor", 2310000.00 }, ;
+            { "anoMes", "2026-05", "pedidos", 847, "valor", 2487500.00 } ;
+        }
+
+        aForn := { ;
+            { "fornecedor", "FORN001 - Papelaria Central", "valor", 412000.00, "pedidos", 89 }, ;
+            { "fornecedor", "FORN014 - Tech Supply Ltda", "valor", 388500.00, "pedidos", 54 }, ;
+            { "fornecedor", "FORN022 - Logística Norte", "valor", 301200.00, "pedidos", 112 }, ;
+            { "fornecedor", "FORN031 - Materiais Sul", "valor", 276800.00, "pedidos", 67 }, ;
+            { "fornecedor", "FORN008 - Equipamentos MG", "valor", 254100.00, "pedidos", 41 } ;
+        }
+
+        oRoot["porFilial"]        := DemoArrToJson( aFilial )
+        oRoot["evolucaoMensal"]   := DemoArrToJson( aMes )
+        oRoot["topFornecedores"]  := DemoArrToJson( aForn )
+    EndIf
+
+Return oRoot
+
+/* Converte matriz de objetos associativos em array JSON */
+Static Function DemoArrToJson( aRows as Array )
+    Local aOut := {}
+    Local nI   := 0
+    Local oRow := Nil
+
+    For nI := 1 To Len( aRows )
+        oRow := JsonObject():New()
+        DemoFillObj( oRow, aRows[nI] )
+        aAdd( aOut, oRow )
+    Next
+
+Return aOut
+
+Static Function DemoFillObj( oObj as Object, aPair as Array )
+    Local n := 0
+    For n := 1 To Len( aPair ) Step 2
+        If n + 1 <= Len( aPair )
+            oObj[aPair[n]] := aPair[n+1]
+        EndIf
+    Next
+Return

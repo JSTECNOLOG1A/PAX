@@ -1,0 +1,418 @@
+#include "totvs.ch"
+#include "fwprintsetup.ch"
+#include "fileio.ch"
+#include "rptdef.ch"
+
+/*/{Protheus.doc} RFUNR908
+Relat�rio de Seguro Angelus (ANG)
+Por Unidade de Atendimento
+@type function
+@version 1.0
+@author g.sampaio
+@since 21/10/2022
+/*/
+User Function RFUNR908()
+
+	Local cRelatorio			:= "Seguro Angelus"
+	Local cPerg         		:= "RFUNR908"
+	Local cCSSGroup				:= ""
+	Local cBotaoCSSCinza  		:= ""
+	Local cBotaoCSSAzul   		:= ""
+	Local cBotaoCSSVerde  		:= ""
+	Local cBotaoCSSLaranja  	:= ""
+	Local cBotaoCSSVermelho  	:= ""
+	Local oBtnSair      		:= Nil
+	Local oBtnPDF      			:= Nil
+	Local oBtnHTML     			:= Nil
+	Local oBtnPlanilha  		:= Nil
+	Local oBtnParametros		:= Nil
+	Local oGroupRel     		:= Nil
+	Local oSayRel       		:= Nil
+	Local oDlgRel       		:= Nil
+	Local oFontTitulo   		:= Nil
+	Local oCSSButtonVirtus		:= Nil
+
+	// chamo a classe de estilo CSS
+	oCSSButtonVirtus := CSSButtonVirtus():New()
+
+	// CSS do objeto group para colorir a borda
+	cCSSGroup 			:= oCSSButtonVirtus:CSSGroup()
+
+	// monto o CSS dos botoes
+	cBotaoCSSCinza  	:= oCSSButtonVirtus:CSSButtonGray()
+	cBotaoCSSAzul   	:= oCSSButtonVirtus:CSSButtonBlue()
+	cBotaoCSSVerde  	:= oCSSButtonVirtus:CSSButtonGreen()
+	cBotaoCSSLaranja  	:= oCSSButtonVirtus:CSSButtonOrange()
+	cBotaoCSSVermelho  	:= oCSSButtonVirtus:CSSButtonRed()
+
+	// crio o grupo de perguntas
+	AjustaSX1(cPerg)
+
+	While Pergunte(cPerg,.T.)
+
+		DEFINE MSDIALOG oDlgRel TITLE "Impress�o de Relat�rio - " + cRelatorio FROM 000, 000  TO 200, 455 COLORS 0, 16777215 PIXEL
+
+		@ 003, 003 GROUP oGroupRel TO 095, 227 PROMPT "Impress�o de Relat�rio - " + cRelatorio OF oDlgRel COLOR 0, 16777215 PIXEL
+		oGroupRel:oFont := oFontTitulo
+		oGroupRel:SetCss(cCSSGroup)
+
+		@ 023, 014 SAY oSayRel PROMPT "Este relat�rio tem como intuito a geracao do arquivo enviado a segurado" SIZE 205, 025 OF oDlgRel COLORS 0, 16777215 PIXEL
+
+		// botoes da rotina
+		@ 065, 010 BUTTON oBtnParametros    PROMPT "Parametros"     SIZE 040, 015 OF oDlgRel PIXEL ACTION(Pergunte(cPerg,.T.))
+		oBtnParametros:SetCss(cBotaoCSSCinza)
+
+		@ 065, 055 BUTTON oBtnPlanilha      PROMPT "Planilha"     	SIZE 040, 015 OF oDlgRel PIXEL ACTION(ValidParam(cRelatorio, 3))
+		oBtnPlanilha:SetCss(cBotaoCSSVerde)
+
+		@ 065, 100 BUTTON oBtnSair          PROMPT "Sair"           SIZE 030, 015 OF oDlgRel PIXEL ACTION(oDlgRel:End())
+		oBtnSair:SetCss(cBotaoCSSVermelho)
+
+		ACTIVATE MSDIALOG oDlgRel CENTERED
+
+	EndDo
+
+Return(Nil)
+
+/*/{Protheus.doc} ValidParam
+Funcao para validar a impressao
+@type function
+@version 1.0
+@author g.sampaio
+@since 04/12/2022
+@param nTipoImpressao, numeric, tipo de impressao
+@return logical, retorno logico para impressao
+/*/
+Static Function ValidParam(cRelatorio, nTipoImpressao)
+
+	Local aTitulo   := {}
+	Local lRetorno 	:= .T.
+
+	Default cRelatorio  := ""
+	Default nTipoImpressao	:= 0
+
+	Aadd(aTitulo, "CPF") 				    // [1] cpf
+	Aadd(aTitulo, "INSCRICAO") 				// [2] Inscricao
+	Aadd(aTitulo, "NOME") 				    // [3] Nome
+	Aadd(aTitulo, "NASCIMENTO") 		    // [4] Data Nascimento
+	Aadd(aTitulo, "SEXO") 					// [5] Sexo
+	Aadd(aTitulo, "CAPITAL") 				// [6] Capital Segurado (R$)
+	Aadd(aTitulo, "CEP") 					// [7] CEP
+	Aadd(aTitulo, "COBRANCA") 				// [8] Endereco
+	Aadd(aTitulo, "NUMERO") 			    // [9] Numero
+	Aadd(aTitulo, "COMPLEMENTO") 			// [10] Complemento
+	Aadd(aTitulo, "BAIRRO") 				// [11] Bairro
+	Aadd(aTitulo, "MUNICPIO") 		        // [12] Municipio
+	Aadd(aTitulo, "UF") 			        // [13] Estaodo
+	Aadd(aTitulo, "MENSALIDADES") 			// [14] Mensalidades pagas
+	Aadd(aTitulo, "DATA CONTRATO") 			// [15] Data do Cotnrato
+
+	// caso estiver tudo certo com os parametros do relatorio
+	if lRetorno
+
+		oProcess := MsNewProcess():New( { | lEnd | ProccesaRelatorio( @oProcess, @lEnd, nTipoImpressao, cRelatorio, aTitulo) }, cRelatorio, "Aguarde, processando os dados do relatorio...", .F. )
+		oProcess:Activate()
+
+	else
+		MsgAlert("N�o existem dados para a impress�o do relat�rio!")
+	endIf
+
+
+Return(lRetorno)
+
+/*/{Protheus.doc} ProccesaRelatorio
+Rotina de processamento para a impressao do relatorio
+@type function
+@version 1.0
+@author g.sampaio
+@since 25/05/2021
+@param oProcess, object, objeto da barra de processamento
+@param lEnd, logical, variavel logica para indicar se finaliza ou n�o a impress�o
+@param cRelatorio, character, nome do relatorio
+@param nTipoImpressao, numeric, tipo de impressao 1=Planilha;2=PDF
+@param aTitulo, array, titulos do relatorio
+/*/
+Static Function ProccesaRelatorio( oProcess, lEnd, nTipoImpressao, cRelatorio, aTitulo )
+
+	Local aDados			As Array
+	Local aInformacao		As Array
+
+	Default cRelatorio		:= ""
+	Default aTitulo			:= {}
+
+	// atribui valor inicial as variaveis
+	aDados 			:= {}
+	aInformacao		:= {}
+
+	// funcao para gerar os dados
+	aInformacao := GeraDados(nTipoImpressao)
+
+	// verifico se tem dados para serem impressos
+	if Len(aInformacao) > 0
+
+		// atualizo o objeto de processamento
+		oProcess:IncRegua1('Consultando dados para o impress�o...')
+
+		// faco tratamento dos dados
+		aDados := U_UTrataDados(aTitulo, aInformacao, {14})
+
+		// verifico se tenho dados para a impressao
+		if Len(aDados) > 0
+
+			// atualizo o objeto de processamento
+			oProcess:IncRegua1('Impress�o em Planilha...')
+
+			// atualizo o objeto de processamentp
+			oProcess:SetRegua2(Len(aDados))
+
+			GeraPlanilha( @oProcess, @lEnd, cRelatorio + " - Titulares e Conjuges", aTitulo, aDados )
+
+		endIf
+
+	Else
+		MsgAlert("N�o existem dados para gera��o do relat�rio!")
+
+	endIf
+
+Return(Nil)
+
+/*/{Protheus.doc} GeraDados
+funcao para a geracao de dados
+@type function
+@version 1.0
+@author g.sampaio
+@since 28/06/2021
+@param oTempTipo, object, objeto do tipo de vendedores
+@param oTempDetalhes, object, objeto do tipo de detalhes
+@return array, array de dados do retorno
+/*/
+Static Function GeraDados(nTipoImpressao)
+
+	Local aArea                 := GetArea()
+	Local aAux 					:= {}
+	Local aRetorno              := {}
+	Local aDados          		:= {}
+	Local dDeDataContrato    	:= StoD("")
+	Local dAteDataContrato   	:= StoD("")
+	Local dDeFalecimento     	:= StoD("")
+	Local dAteFalecimento    	:= StoD("")
+	Local nTipoRelatorio 		:= 0
+	Local nMensalidade			:= 0
+	Local cQuery 				:= ""
+	Local cCapital				:= ""
+	Local cPrdAng1  			:= SuperGetMV("MV_XPRANG1",.F., "002593")
+	Local cPrdAng2  			:= SuperGetMV("MV_XPRANG2",.F., "002594")
+	Local cPrdAng3  			:= SuperGetMV("MV_XPRANG3",.F., "002595")
+	Local nTipoSeguro			:= 0
+
+	Default nTipoImpressao  := 0
+
+	// preenche os parametros para validacao
+	dDeDataContrato  	:= MV_PAR01
+	dAteDataContrato 	:= MV_PAR02
+	nTipoSeguro			:= MV_PAR03 // ANG1, ANG2, ANG3
+	dDeFalecimento   	:= MV_PAR04
+	dAteFalecimento  	:= MV_PAR05
+
+	If Empty(dAteDataContrato)
+		dAteDataContrato := dDataBase
+	EndIf
+
+	//------------------------------------
+	//Executa query para leitura da tabela
+	//------------------------------------
+	If Select("TMPOBT") > 0
+		TMPOBT->( DbCloseArea() )
+	EndIf
+
+	cQuery := " SELECT "
+	cQuery += "     CLIENTE.A1_CGC AS CPF, "
+	cQuery += "     CONTRATO.UF2_CODIGO AS INSCRICAO, "
+	cQuery += "     ASSOCIADOS.UF4_NOME AS NOME, "
+	cQuery += "     ASSOCIADOS.UF4_DTNASC AS DATA_NASC, "
+	cQuery += "     ASSOCIADOS.UF4_SEXO AS SEXO, "
+	cQuery += "     CLIENTE.A1_CEP AS CEP, "
+	cQuery += "     CLIENTE.A1_END AS ENDERECO, "
+	cQuery += "     CLIENTE.A1_XNR AS NUMERO, "
+	cQuery += "     CLIENTE.A1_COMPLEM AS COMPLEMENTO, "
+	cQuery += "     CLIENTE.A1_BAIRRO AS BAIRRO, "
+	cQuery += "     CLIENTE.A1_MUN AS CIDADE, "
+	cQuery += "     CLIENTE.A1_EST AS UF, "
+	cQuery += "     CONTRATO.UF2_DATA AS DATA_CONTRATO "
+	cQuery += " FROM " + RetSQLName("UF4") + " ASSOCIADOS "
+	cQuery += " INNER JOIN " + RetSQLName("UF2") + " CONTRATO "
+	cQuery += "     ON CONTRATO.D_E_L_E_T_ = '' "
+	cQuery += "    AND CONTRATO.UF2_FILIAL = ASSOCIADOS.UF4_FILIAL "
+	cQuery += "    AND CONTRATO.UF2_CODIGO = ASSOCIADOS.UF4_CODIGO "
+	cQuery += "    AND CONTRATO.UF2_STATUS NOT IN ('C', 'F', 'P') "
+	cQuery += "    AND CONTRATO.UF2_XBLOQ <> 'S' "
+
+	If !Empty(dDeDataContrato)
+		cQuery += "    AND CONTRATO.UF2_DATA BETWEEN '" + DtoS(dDeDataContrato) + "' AND '" + DtoS(dAteDataContrato) + "' "
+	EndIf
+
+	if nTipoSeguro == 3 // ANG3
+		cQuery += "    AND CONTRATO.UF2_PLNEMP = 'S' AND CONTRATO.UF2_TPPLEM = 'F'" // -- para plano empresarial so contratos filhos
+	else
+		cQuery += "    AND CONTRATO.UF2_PLNEMP <> 'S' "
+	EndIf
+
+	cQuery += " 	AND EXISTS (SELECT 1 FROM " + RetSQLName("UF3") + " UF3 "
+	cQuery += " 	WHERE UF3.D_E_L_E_T_ = ' ' "
+	cQuery += " 	AND UF3.UF3_FILIAL = CONTRATO.UF2_FILIAL "
+	cQuery += " 	AND UF3.UF3_CODIGO = CONTRATO.UF2_CODIGO "
+
+	If nTipoSeguro == 1 // ANG1
+		cQuery += " AND UF3.UF3_PROD IN " + FormatIN(AllTrim(cPrdAng1), ";") + ") "
+	ElseIf nTipoSeguro == 2 // ANG2
+		cQuery += " AND UF3.UF3_PROD IN " + FormatIN(AllTrim(cPrdAng2), ";") + ") "
+	ElseIf nTipoSeguro == 3 // ANG3
+		cQuery += " AND UF3.UF3_PROD IN " + FormatIN(AllTrim(cPrdAng3), ";") + ") "
+	EndIf
+
+	cQuery += " INNER JOIN " + RetSQLName("SA1") + " CLIENTE "
+	cQuery += "     ON CLIENTE.D_E_L_E_T_ = '' "
+	cQuery += "    AND CLIENTE.A1_FILIAL = '" + xFilial("SA1") + "' "
+	cQuery += "    AND CLIENTE.A1_COD = CONTRATO.UF2_CLIENT "
+	cQuery += "    AND CLIENTE.A1_LOJA = CONTRATO.UF2_LOJA "
+	cQuery += " WHERE ASSOCIADOS.D_E_L_E_T_ = '' "
+	cQuery += "   AND ASSOCIADOS.UF4_FILIAL = '" + xFilial("UF4") + "' "
+	cQuery += "   AND ASSOCIADOS.UF4_TIPO = '3' "
+
+	If !Empty(dDeFalecimento) .Or. !Empty(dAteFalecimento)
+
+		If Empty(dDeFalecimento)
+			dDeFalecimento := dAteFalecimento
+		EndIf
+
+		If Empty(dAteFalecimento)
+			dAteFalecimento := dDeFalecimento
+		EndIf
+
+		cQuery += "   AND ( "
+		cQuery += "       ASSOCIADOS.UF4_FALECI = ' ' "
+		cQuery += "       OR ASSOCIADOS.UF4_FALECI BETWEEN '" + DtoS(dDeFalecimento) + "' AND '" + DtoS(dAteFalecimento) + "' "
+		cQuery += "       OR EXISTS ( "
+		cQuery += "           SELECT 1 FROM " + RetSQLName("UF4") + " CONJUGE "
+		cQuery += "           WHERE CONJUGE.D_E_L_E_T_ = ' ' "
+		cQuery += "           AND CONJUGE.UF4_FILIAL = ASSOCIADOS.UF4_FILIAL "
+		cQuery += "           AND CONJUGE.UF4_CODIGO = ASSOCIADOS.UF4_CODIGO "
+		cQuery += "           AND CONJUGE.UF4_GRAU = 'CO' "
+		cQuery += "           AND CONJUGE.UF4_TIPO <> '3' "
+		cQuery += "           AND CONJUGE.UF4_FALECI BETWEEN '" + DtoS(dDeFalecimento) + "' AND '" + DtoS(dAteFalecimento) + "' "
+		cQuery += "       ) "
+		cQuery += "   ) "
+	EndIf
+
+	cQuery += " ORDER BY ASSOCIADOS.UF4_NOME "
+
+	// trato a query
+	cQuery := ChangeQuery(cQuery)
+
+	MemoWrite( GetTempPath() + "RPAXR908_" + DtoS(dDataBase) + StrTran(Time(),":","") + ".txt", cQuery)
+
+	MPSysOpenQuery( cQuery, 'TMPOBT' )
+
+	While TMPOBT->(!Eof())
+
+		// -- Capital Segurado
+		cCapital := U_UPAXE905(TMPOBT->INSCRICAO, "2")
+
+		// -- Mensalidade
+		nMensalidade := U_UPAXE906(TMPOBT->INSCRICAO, "2")
+
+		aAux := {}
+		aAdd( aAux, TMPOBT->CPF ) // [1] cpf
+		aAdd( aAux, TMPOBT->INSCRICAO )	// [2] inscricao
+		aAdd( aAux, TMPOBT->NOME ) // [3] nome
+		aAdd( aAux, StoD(TMPOBT->DATA_NASC) ) // [4] nascimento
+
+		If TMPOBT->SEXO == "M"
+			aAdd( aAux, "MASCULINO" ) // [5] sexo
+		ElseIf TMPOBT->SEXO == "F"
+			aAdd( aAux, "FEMININO" ) // [5] sexo
+		Else
+			aAdd( aAux, "-" ) // [5] sexo
+		endIf
+
+		aAdd( aAux, "R$ " + AllTrim(cCapital) ) // [6] capital
+		aAdd( aAux, TMPOBT->CEP ) // [7] cep
+		aAdd( aAux, TMPOBT->ENDERECO ) // [8] endereco
+		aAdd( aAux, TMPOBT->NUMERO ) // [9] numero
+		aAdd( aAux, TMPOBT->COMPLEMENTO ) // [10] complemento
+		aAdd( aAux, TMPOBT->BAIRRO ) // [11] bairro
+		aAdd( aAux, TMPOBT->CIDADE ) // [12] municipio
+		aAdd( aAux, TMPOBT->UF ) // [13] uf
+		aAdd( aAux, nMensalidade ) // [14] mensalidade
+		aAdd( aAux, StoD(TMPOBT->DATA_CONTRATO) ) // [15] data contrato
+
+		aAdd( aDados, aAux)
+
+		TMPOBT->( DbSkip() )
+	EndDo
+
+	If Len(aDados) > 0
+		aRetorno := aDados
+	EndIf
+
+	RestArea(aArea)
+
+Return(aRetorno)
+
+/*/{Protheus.doc} AjustaSX1
+Fun��o que cria as perguntas na SX1.	
+@type function
+@version 1.0  
+@author Wellington Gon�alves
+@since 24/02/2016
+@param cPerg, character, Grupo de Perguntas
+/*/
+Static Function AjustaSX1(cPerg)
+
+	Local aRegs		:= {}
+
+	Default cPerg	:= ""
+
+	// verifico se o nome do grupo de pergunta foi passado
+	if !Empty(cPerg)
+
+		// parametros SX1
+		aAdd(aRegs,{cPerg,'01','Contrato De'        ,'','','mv_ch1','D', 08 , 0, 0, 'G','','mv_par01','','','','','',''})
+		aAdd(aRegs,{cPerg,'02','Contrato Ate'       ,'','','mv_ch2','D', 08 , 0, 0, 'G','','mv_par02','','','','','',''})
+		aAdd(aRegs,{cPerg,'03','Seguro?'            ,'','','mv_ch3','N', 01 , 0, 0, 'N','','mv_par03','ANG1','ANG2 (Finados)','ANG3 (Empresarial)','','',''})
+		aAdd(aRegs,{cPerg,'04','Falecimento De'     ,'','','mv_ch4','D', 08 , 0, 0, 'G','','mv_par04','','','','','',''})
+		aAdd(aRegs,{cPerg,'05','Falecimento Ate'    ,'','','mv_ch5','D', 08 , 0, 0, 'G','','mv_par05','','','','','',''})
+
+		// cria os dados da SX1
+		U_CriaSX1( aRegs )
+
+	endIf
+
+Return(Nil)
+
+/*/{Protheus.doc} GeraPlanilha
+Funcao para gerar a Planilha em Excell a partir dos dados
+@type function
+@version 1.0
+@author g.sampaio
+@since 17/12/2020
+@param aDados, array, Array de Dados do relatorio
+/*/
+Static Function GeraPlanilha( oProcess, lEnd, cRelatorio, aTitulo, aDados)
+
+	Local oVirtusRelPlanilha		As Object
+
+	Default cRelatorio	:= ""
+	Default aTitulo		:= {}
+	Default aDados		:= {}
+
+	// atribuo valor as variaveis
+	oVirtusRelPlanilha	:= Nil
+
+	// inicio a classe de geracao de planilha
+	oVirtusRelPlanilha := VirtusRelPlanilha():New()
+
+	// faco a impressao da planilha
+	oVirtusRelPlanilha:Imprimir( @oProcess, @lEnd, cRelatorio, aTitulo, aDados )
+
+Return(Nil)

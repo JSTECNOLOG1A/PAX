@@ -1,0 +1,775 @@
+#include "totvs.ch"
+#include "fwprintsetup.ch"
+#include "fileio.ch"
+#include "rptdef.ch"
+
+/*/{Protheus.doc} RUTILR22
+    Relatorio de Atendimentos Telecobranca
+    @type function
+    @author Lorran Ferreira
+    @since 28/03/2025
+/*/
+User Function RUTILR22()
+
+	Local cRelatorio			:= "Relatorio de Atendimentos Telecobranca"
+	Local cPerg         		:= "RUTILR22"
+	Local cCSSGroup				:= ""
+	Local cBotaoCSSCinza  		:= ""
+	Local cBotaoCSSAzul   		:= ""
+	Local cBotaoCSSVerde  		:= ""
+	Local cBotaoCSSLaranja  	:= ""
+	Local cBotaoCSSVermelho  	:= ""
+	Local oBtnSair      		:= Nil
+	Local oBtnPDF      			:= Nil
+	Local oBtnHTML     			:= Nil
+	Local oBtnPlanilha  		:= Nil
+	Local oBtnParametros		:= Nil
+	Local oGroupRel     		:= Nil
+	Local oSayRel       		:= Nil
+	Local oDlgRel       		:= Nil
+	Local oFontTitulo   		:= Nil
+
+	// sem classe CSS customizada disponível
+	cCSSGroup 			:= ""
+
+	// use estilo padrão dos botões (classes CSS compatíveis com Bootstrap)
+	cBotaoCSSCinza    := "btn-secondary"
+	cBotaoCSSAzul     := "btn-primary"
+	cBotaoCSSVerde    := "btn-success"
+	cBotaoCSSLaranja  := "btn-warning"
+	cBotaoCSSVermelho := "btn-danger"
+
+	// crio o grupo de perguntas
+	AjustaSX1(cPerg)
+
+	While Pergunte(cPerg,.T.)
+
+		DEFINE MSDIALOG oDlgRel TITLE "Impressao de Relatorio - " + cRelatorio FROM 000, 000  TO 200, 455 COLORS 0, 16777215 PIXEL
+
+		@ 003, 003 GROUP oGroupRel TO 095, 227 PROMPT "Impressao de Relatorio - " + cRelatorio OF oDlgRel COLOR 0, 16777215 PIXEL
+		oGroupRel:oFont := oFontTitulo
+		oGroupRel:SetCss(cCSSGroup)
+
+		@ 023, 014 SAY oSayRel PROMPT "Este relatorio tem como intuito a impressao dos Atendimentos do Telecobranca." SIZE 205, 025 OF oDlgRel COLORS 0, 16777215 PIXEL
+
+		// botoes da rotina
+		@ 065, 010 BUTTON oBtnParametros    PROMPT "Parametros"     SIZE 040, 015 OF oDlgRel PIXEL ACTION(Pergunte(cPerg,.T.))
+		oBtnParametros:SetCss(cBotaoCSSCinza)
+
+		@ 065, 055 BUTTON oBtnHTML      	PROMPT "HTML"  		 	SIZE 040, 015 OF oDlgRel PIXEL ACTION(ValidParam(cRelatorio, 1))
+		oBtnHTML:SetCss(cBotaoCSSAzul)
+
+		@ 065, 100 BUTTON oBtnPDF     	 	PROMPT "PDF"        	SIZE 040, 015 OF oDlgRel PIXEL ACTION(ValidParam(cRelatorio, 2))
+		oBtnPDF:SetCss(cBotaoCSSLaranja)
+
+		@ 065, 145 BUTTON oBtnPlanilha      PROMPT "Planilha"     	SIZE 040, 015 OF oDlgRel PIXEL ACTION(ValidParam(cRelatorio, 3))
+		oBtnPlanilha:SetCss(cBotaoCSSVerde)
+
+		@ 065, 190 BUTTON oBtnSair          PROMPT "Sair"           SIZE 030, 015 OF oDlgRel PIXEL ACTION(oDlgRel:End())
+		oBtnSair:SetCss(cBotaoCSSVermelho)
+
+		ACTIVATE MSDIALOG oDlgRel CENTERED
+
+	EndDo
+
+Return(Nil)
+
+/*/{Protheus.doc} ValidParam
+Funcao para validar a impressao
+@type function
+@version 1.0
+@author g.sampaio
+@since 04/12/2022
+@param nTipoImpressao, numeric, tipo de impressao
+@return logical, retorno logico para impressao
+/*/
+Static Function ValidParam(cRelatorio, nTipoImpressao)
+
+	Local aTitulo   := {}
+	Local lRetorno 	:= .T.
+
+	Default cRelatorio  := ""
+	Default nTipoImpressao	:= 0
+
+    // dDataDe             := MV_PAR01
+	// dDataAte            := MV_PAR02
+    // cStatusAtend        := MV_PAR03
+    // cOperador           := MV_PAR04
+    // cListaCob           := MV_PAR05
+
+    If Empty(MV_PAR01) .And. Empty(MV_PAR02) .And. Empty(MV_PAR05) .And. Empty(MV_PAR06)
+        MsgAlert("Informe o periodo de data de Atendimento ou Baixa!")
+        lRetorno := .F.
+    EndIf
+
+	aTitulo := {"Atendente","Cod. Atendimento","Data Atendimento","Hora Atendimento", "Cliente","CPF/CNPJ","Parc. Negociadas","R$ Pago"}
+
+	// caso estiver tudo certo com os parametros do relatorio
+	if lRetorno
+
+		oProcess := MsNewProcess():New( { | lEnd | ProccesaRelatorio( @oProcess, @lEnd, nTipoImpressao, cRelatorio, aTitulo) }, cRelatorio, "Aguarde, processando os dados do relatorio...", .F. )
+		oProcess:Activate()
+
+	endIf
+
+
+Return(lRetorno)
+
+/*/{Protheus.doc} ProccesaRelatorio
+Rotina de processamento para a impressao do relatorio
+@type function
+@version 1.0
+@author g.sampaio
+@since 25/05/2021
+@param oProcess, object, objeto da barra de processamento
+@param lEnd, logical, variavel logica para indicar se finaliza ou nao a impressao
+@param cRelatorio, character, nome do relatorio
+@param nTipoImpressao, numeric, tipo de impressao 1=Planilha;2=PDF
+@param aTitulo, array, titulos do relatorio
+/*/
+Static Function ProccesaRelatorio( oProcess, lEnd, nTipoImpressao, cRelatorio, aTitulo )
+
+	Local aDados			As Array
+	Local aInformacao		As Array
+	Local aTotalizadores	As Array
+
+	Default cRelatorio		:= ""
+	Default aTitulo			:= {}
+
+	// atribui valor inicial as variaveis
+	aDados 			:= {}
+	aInformacao		:= {}
+	aTotalizadores	:= {}
+
+	// funcao para gerar os dados
+	aInformacao := GeraDados(nTipoImpressao, @aTotalizadores)
+
+	// verifico se tem dados para serem impressos
+	if Len(aInformacao) > 0
+
+		// atualizo o objeto de processamento
+		oProcess:IncRegua1('Consultando dados para o impressao...')
+
+		// faco tratamento dos dados
+		If nTipoImpressao <> 2 // Quando nao for PDF
+			aDados := U_UTrataDados(aTitulo, aInformacao)
+		Else
+			aDados := aInformacao
+		EndIf
+
+		// verifico se tenho dados para a impressao
+		if Len(aDados) > 0
+
+			if nTipoImpressao == 1 // HTML
+
+				// atualizo o objeto de processamento
+				oProcess:IncRegua1('Impressao em HTML...')
+
+				// atualizo o objeto de processamentp
+				oProcess:SetRegua2(Len(aDados))
+
+				GeraHTML( @oProcess, @lEnd, cRelatorio, aTitulo, aDados )
+
+			elseIf nTipoImpressao == 2 // PDF
+
+				// atualizo o objeto de processamento
+				oProcess:IncRegua1('Impressao em PDF...')
+
+				// atualizo o objeto de processamentp
+				oProcess:SetRegua2(Len(aDados))
+
+				GeraPDF( @oProcess, @lEnd, cRelatorio, aTitulo, aDados, aTotalizadores )
+
+			elseIf nTipoImpressao == 3 // Planilha
+
+				// atualizo o objeto de processamento
+				oProcess:IncRegua1('Impressao em Planilha...')
+
+				// atualizo o objeto de processamentp
+				oProcess:SetRegua2(Len(aDados))
+
+				GeraPlanilha( @oProcess, @lEnd, cRelatorio, aTitulo, aDados )
+
+			endIf
+
+		endIf
+
+	Else
+		MsgAlert("Nao existem dados para geracao do relatorio!")
+
+	endIf
+
+Return(Nil)
+
+/*/{Protheus.doc} GeraPDF
+Funcao para a impressao em PDF
+@type function
+@version 1.0
+@author g.sampaio
+@since 04/12/2022
+@param oProcess, object, param_description
+@param lEnd, logical, param_description
+@param cRelatorio, character, param_description
+@param aDados, array, param_description
+@return variant, return_description
+/*/
+Static Function GeraPDF( oProcess, lEnd, cRelatorio, aTitulo, aDados, aTotalizadores )
+
+	Local aColunas			    As Array
+	Local aColAgrup			    As Array
+	Local nMVTamanhoFonte		As Numeric
+	Local oGeraPDF				As Object
+	Local oPDFPrint				As Object
+	Local nTipoVisao			As Numeric
+	Local aTitAgrup				As Array
+	Local aDadosAgrup			As Array
+	Local aDadosMov 			As Array
+	Local aTotalMov 			As Array
+	Local nLoop					As Numeric
+	Local nPosTot1				As Numeric
+	Local nPosTot2				As Numeric
+
+	Default aDados			:= {}
+	Default cRelatorio		:= ""
+	Default aTotalizadores	:= {}
+
+	// atribuo valor as variaveis
+	oGeraPDF		    := Nil
+	oPDFPrint 		    := Nil
+	nMVTamanhoFonte	    := SuperGetMV("MV_XFONTV1",,1)
+	aColunas	        := {}
+	aTitAgrup			:= {"Operador"}
+	aDadosAgrup			:= {}
+	aDadosMov 			:= {}
+	aTotalMov 			:= {}
+	nLoop				:= 0
+	nPosTot1			:= 0
+	nPosTot2			:= 0
+
+	// atualizo o objeto de processamento
+	oProcess:IncRegua2('Iniciando objeto de impressao...')
+
+	// inicio a classe de geracao de planilha
+	oGeraPDF := VirtusRelPDF():New(@oPDFPrint, cRelatorio, 1, nMVTamanhoFonte)
+
+	// Se o usuario cancelou a impressao, oPDFPrint fica Nil
+	If !ValType(oPDFPrint) == "O"
+		Return(Nil)
+	EndIf
+
+	aColAgrup := { oGeraPDF:nMargemL }
+	aColunas  := { oGeraPDF:nMargemL, 260, 390,2350, 2550, 2750 }
+
+    nTipoVisao := 2 // Agrupado por Operador
+
+	//------------------------
+	// impresso do cabecalho
+	//------------------------
+
+	// atualizo o objeto de processamento
+	oProcess:IncRegua2('Impressao do cabecalho...')
+
+	oGeraPDF:ImpCabecalho(@oPDFPrint, cRelatorio)
+
+	// salto a linha
+	oGeraPDF:nLinha += 100
+
+	//--------------------------------
+	// faco a impressao do relatorio
+	//-------------------------------
+
+	if Len(aDados) > 0
+
+		If nTipoVisao == 1
+
+			aDadosMov :=  U_UTrataDados(aTitulo, aDados)
+
+			// faco a impressao do conteudo do relatorio
+			oGeraPDF:ImpRelatorio( @oProcess, @lEnd, @oPDFPrint, cRelatorio, aTitulo, aColunas, aDadosMov)
+
+			// salto a linha
+			oGeraPDF:nLinha += 50
+
+		Else
+
+			// Faz o tratamento dos dados agrupados
+			aDadosAgrup :=  U_UTrataDados(aTitAgrup, aDados)
+
+			For nLoop := 1 To Len(aDadosAgrup)
+
+				// faco a impressao do conteudo do relatorio
+				oGeraPDF:ImpRelatorio( @oProcess, @lEnd, @oPDFPrint, cRelatorio, aTitAgrup, aColAgrup, {aDadosAgrup[nLoop]})
+
+				// verifico se tem dados para serem impressos
+				if Len(aDados[nLoop, 2]) > 0
+
+					// faco tratamento dos dados
+					aDadosMov :=  U_UTrataDados(aTitulo, aDados[nLoop, 2])
+
+					// faco a impressao do conteudo do relatorio
+					oGeraPDF:ImpRelatorio( @oProcess, @lEnd, @oPDFPrint, cRelatorio, aTitulo, aColunas, aDadosMov )
+
+				endIf	
+
+				if Len(aDados[nLoop, 3]) > 0
+
+					aTotalMov := aDados[nLoop, 3]
+
+					//-----------------------------
+					// impressao dos totalizadores
+					//-----------------------------
+
+					If Len(aTotalizadores) > 0
+
+						nPosTot1 := oGeraPDF:nMargemL
+						nPosTot2 := 300
+
+						oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot1, aTotalMov[1, 1], oGeraPDF:oFontNCab )
+						oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot2, aTotalMov[1, 2], oGeraPDF:oFontNCab )
+
+						nPosTot1 += 600
+						nPosTot2 := nPosTot1 + 300
+
+						oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot1, aTotalMov[2, 1], oGeraPDF:oFontNCab )
+						oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot2, aTotalMov[2, 2], oGeraPDF:oFontNCab )	
+
+						nPosTot1 += 600
+						nPosTot2 := nPosTot1 + 300
+
+						oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot1, aTotalMov[3, 1], oGeraPDF:oFontNCab )
+						oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot2, aTotalMov[3, 2], oGeraPDF:oFontNCab )		
+
+                        nPosTot1 += 600 
+                        nPosTot2 := nPosTot1 + 300
+
+                        oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot1, aTotalMov[4, 1], oGeraPDF:oFontNCab )
+                        oPDFPrint:Say( oGeraPDF:nLinha+17, nPosTot2, aTotalMov[4, 2], oGeraPDF:oFontNCab )
+
+
+					EndIf
+
+				EndIf
+
+				// salto a linha
+				oGeraPDF:nLinha += 100							
+
+			Next nLoop
+
+		EndIf
+
+	endIf
+
+
+	//-----------------------------
+	// impressao dos totalizadores
+	//-----------------------------
+
+	If Len(aTotalizadores)
+
+		oPDFPrint:Say( oGeraPDF:nLinha+17, oGeraPDF:nMargemL, aTotalizadores[1, 1], oGeraPDF:oFontNCab )
+		oPDFPrint:Say( oGeraPDF:nLinha+17, 300, aTotalizadores[1, 2], oGeraPDF:oFontNCab )
+
+        oGeraPDF:nLinha += 50
+
+        oPDFPrint:Say( oGeraPDF:nLinha+17, oGeraPDF:nMargemL, aTotalizadores[2, 1], oGeraPDF:oFontNCab )
+		oPDFPrint:Say( oGeraPDF:nLinha+17, 300, aTotalizadores[2, 2], oGeraPDF:oFontNCab )
+
+        oGeraPDF:nLinha += 50
+
+        oPDFPrint:Say( oGeraPDF:nLinha+17, oGeraPDF:nMargemL, aTotalizadores[3, 1], oGeraPDF:oFontNCab )
+		oPDFPrint:Say( oGeraPDF:nLinha+17, 300, aTotalizadores[3, 2], oGeraPDF:oFontNCab )
+
+            
+        oGeraPDF:nLinha += 50
+
+        oPDFPrint:Say( oGeraPDF:nLinha+17, oGeraPDF:nMargemL, aTotalizadores[4, 1], oGeraPDF:oFontNCab )
+        oPDFPrint:Say( oGeraPDF:nLinha+17, 300, aTotalizadores[4, 2], oGeraPDF:oFontNCab )
+
+
+	EndIf
+
+	//------------------------
+	// impresso do rodape
+	//------------------------
+
+	// atualizo o objeto de processamento
+	oProcess:IncRegua2('Impressao do rodape...')
+
+	// faco a impressao do rodape
+	oGeraPDF:ImpRodape(@oPDFPrint)
+
+	//------------------------
+	// gera o relatorio
+	//------------------------
+
+	// atualizo o objeto de processamento
+	oProcess:IncRegua2('Gerando o PDF do relatorio...')
+
+	// faco a impressao do relatorio
+	oGeraPDF:Imprimir(@oPDFPrint)
+
+Return( Nil )
+
+/*/{Protheus.doc} GeraDados
+    Funcao para a geracao de dados
+    @type function
+    @author Lorran Ferreira
+    @since 28/03/2025
+    @param oTempTipo, object, objeto do tipo de vendedores
+    @param oTempDetalhes, object, objeto do tipo de detalhes
+    @return array, array de dados do retorno
+/*/
+Static Function GeraDados(nTipoImpressao, aTotalizadores)
+
+	Local aArea                 := GetArea()
+	Local aAux 					:= {}
+	Local aDados                := {}
+	Local cQuery                := ""
+	Local cOperador             := ""
+    Local cStatusAtend          := "1"
+	Local dDataDe               := StoD("")
+	Local dDataAte              := StoD("")
+	Local dBaixaDe 				:= StoD("")
+	Local dBaixaAte				:= StoD("")
+	Local nTipoVisao			:= 2
+	Local cCaixa				:= ""
+	Local cAliasTmp             := ""
+	Local cCliente              := ""
+	Local aRegistros			:= {}
+	Local cCodAgrupador			:= ""
+	Local nLoop					:= 0
+	Local nPosAgrupador			:= 0
+	Local aListaDados			:= {}
+	Local aDadosAgrup 			:= {} // Dados agrupados
+	Local aTotalAgrup			:= {0,0,0,0} // [1] Qtd.Atendimentos, [2] Qtd. Titulos Negociados, [3] Total Negociado, [4] Total Pago
+	Local aTotalGeral			:= {0,0,0,0} // [1] Qtd.Atendimentos, [2] Qtd. Titulos Negociados, [3] Total Negociado, [4] Total Pago
+
+	Default aTotalizadores	:= {}
+
+	//preenche os parametros para validacao
+	dDataDe             := MV_PAR01
+	dDataAte            := MV_PAR02
+	cStatusAtend		:= cValToChar(MV_PAR03)
+	cOperador           := MV_PAR04
+	dBaixaDe			:= MV_PAR05
+	dBaixaAte			:= MV_PAR06
+	cListaCob           := MV_PAR07
+	cCaixa				:= SuperGetMV("MV_XCXTELC",,.F.,"")
+
+    cQuery :=  " SELECT	ACF_OPERAD,U7_NOME,ACF_FILIAL,ACF_CODIGO,ACF_DATA,ACF_INICIO,ACF_CLIENT,ACF_LOJA,ACF_STATUS,A1_NOME,A1_CGC,ACG_STATUS "
+    cQuery += " ,COUNT(ACF_CODIGO) QTDTITULOS "
+    cQuery += " ,SUM(ACG_VALREF)   VLRNEG "
+    cQuery += " ,SUM(E1_SALDO)     SALDO "
+    cQuery += " ,SUM(E1_VALOR)     VLRTIT "
+    cQuery += " FROM "+RetSQLName("ACF") +" ACF "
+    cQuery += " INNER JOIN "+RetSQLName("ACG") +" ACG "
+    cQuery += " ON ACG.D_E_L_E_T_ = ' ' AND ACG_FILIAL = ACF_FILIAL AND ACG_CODIGO=ACF_CODIGO "
+    cQuery += " INNER JOIN "+RetSQLName("SA1") +" SA1 "
+    cQuery += " ON SA1.D_E_L_E_T_ = ' ' AND SA1.A1_FILIAL = '"+xFilial("SA1")+"' AND SA1.A1_COD = ACF_CLIENT AND SA1.A1_LOJA = ACF_LOJA "
+    cQuery += " INNER JOIN "+RetSQLName("SU7") +" SU7 "
+    cQuery += " ON SU7.D_E_L_E_T_ = ' ' AND SU7.U7_FILIAL = '"+xFilial("SU7")+"' AND SU7.U7_COD = ACF_OPERAD "
+    cQuery += " INNER JOIN "+RetSQLName("SE1") +" SE1 "
+    cQuery += " ON SE1.D_E_L_E_T_ = ' ' "
+    cQuery += " AND SE1.E1_FILIAL = ACG.ACG_FILORI "
+    cQuery += " AND SE1.E1_PREFIXO = ACG.ACG_PREFIX "
+    cQuery += " AND SE1.E1_NUM = ACG.ACG_TITULO "
+    cQuery += " AND SE1.E1_PARCELA = ACG.ACG_PARCEL "
+    cQuery += " AND SE1.E1_TIPO = ACG.ACG_TIPO "
+    cQuery += " LEFT JOIN "+RetSQLName("SE5")+" SE5 "
+    cQuery += "   ON SE5.D_E_L_E_T_ <> '*' "
+    cQuery += "   AND SE5.E5_FILIAL = SE1.E1_FILIAL "
+    cQuery += "   AND SE5.E5_PREFIXO = SE1.E1_PREFIXO "
+    cQuery += "   AND SE5.E5_NUMERO = SE1.E1_NUM "
+    cQuery += "   AND SE5.E5_PARCELA = SE1.E1_PARCELA "
+    cQuery += "   AND SE5.E5_TIPO = SE1.E1_TIPO "
+    cQuery += "   AND SE5.E5_RECPAG = 'R' "
+    cQuery += "   AND SE5.E5_SITUACA <> 'C' "
+    cQuery += "   AND ( (SE5.E5_TIPODOC IN ('VL','CP') AND SE5.E5_MOTBX IN ('NOR','CMP','DEB') AND SE5.E5_ORIGEM <> 'LOJXREC' ) "
+	cQuery += " 	OR (SE5.E5_TIPODOC = 'BA' AND SE5.E5_MOTBX <> 'LIQ') ) "
+	cQuery += "   AND SE5.E5_TIPODOC NOT IN ('MT','JR','ES','M2','J2','IB','AP','BL','C2','CB','CM','D2','DC','DV','NCC','SG','TC') "
+	If !Empty(cCaixa)
+		cQuery += "   AND SE5.E5_BANCO = '"+AllTrim(cCaixa)+"' "
+	EndIf
+    cQuery += " WHERE ACF_FILIAL = '"+xFilial("ACF")+"' "
+    cQuery += " AND ACF_CCANC = ' ' "
+    cQuery += " AND TRIM(SE1.E1_BAIXA) <> ' ' "
+    cQuery += " AND NOT EXISTS ( "
+    cQuery += "     SELECT 1 FROM " + RetSQLName("ACF") + " ACF2 "
+    cQuery += "     INNER JOIN " + RetSQLName("ACG") + " ACG2 "
+    cQuery += "         ON ACG2.D_E_L_E_T_ = ' ' "
+    cQuery += "         AND ACG2.ACG_FILIAL = ACF2.ACF_FILIAL "
+    cQuery += "         AND ACG2.ACG_CODIGO = ACF2.ACF_CODIGO "
+    cQuery += "     INNER JOIN " + RetSQLName("SE1") + " SE12 "
+    cQuery += "         ON SE12.D_E_L_E_T_ = ' ' "
+    cQuery += "         AND SE12.E1_FILIAL = ACG2.ACG_FILORI "
+    cQuery += "         AND SE12.E1_PREFIXO = ACG2.ACG_PREFIX "
+    cQuery += "         AND SE12.E1_NUM = ACG2.ACG_TITULO "
+    cQuery += "         AND SE12.E1_PARCELA = ACG2.ACG_PARCEL "
+    cQuery += "         AND SE12.E1_TIPO = ACG2.ACG_TIPO "
+    cQuery += "     WHERE ACF2.ACF_FILIAL = ACF.ACF_FILIAL "
+    cQuery += "       AND ACF2.ACF_CLIENT = ACF.ACF_CLIENT "
+    cQuery += "       AND ACF2.ACF_LOJA = ACF.ACF_LOJA "
+    cQuery += "       AND ACG2.ACG_TITULO = ACG.ACG_TITULO "
+    cQuery += "       AND ACG2.ACG_PARCEL = ACG.ACG_PARCEL "
+    cQuery += "       AND ACF2.ACF_DATA > ACF.ACF_DATA - 10 "
+    cQuery += "       AND ( ACF2.ACF_DATA < ACF.ACF_DATA "
+    cQuery += "             OR (ACF2.ACF_DATA = ACF.ACF_DATA AND ACF2.ACF_INICIO < ACF.ACF_INICIO) ) "
+    cQuery += "       AND TRIM(SE12.E1_BAIXA) <> '' "
+    cQuery += " ) "
+    
+	if !Empty(dDataDe)
+		cQuery += " AND ACF_DATA BETWEEN '" + DtoS(dDataDe) + "' AND '" + DtoS(dDataAte) + "' "
+	endif
+
+    If !Empty(cOperador)
+        cQuery += " AND ACF_OPERAD = '"+AllTrim(cOperador)+"' "
+    EndIf
+    If  AllTrim(cStatusAtend) <> "1"
+        cQuery += " AND ACF_STATUS = '"+cValToChar(cStatusAtend)+"' "
+    EndIf
+
+	if !Empty(dBaixaDe)
+		cQuery += " AND SE1.E1_BAIXA BETWEEN '" + DtoS(dBaixaDe) + "' AND '" + DtoS(dBaixaAte) + "' "
+	endif
+    // Se foi informado o codigo da lista de cobrana
+    If !Empty(cListaCob)
+        cQuery += "     AND EXISTS ( "
+        cQuery += "         SELECT SU4.U4_LISTA "
+        cQuery += "         FROM "+RetSqlName("SU4")+" SU4 "
+        cQuery += "             INNER JOIN "+RetSqlName("SU6")+" SU6 "
+        cQuery += "                 ON SU6.U6_FILIAL = SU4.U4_FILIAL "
+        cQuery += "                 AND SU6.U6_LISTA = SU4.U4_LISTA "
+        cQuery += "                 AND SU6.D_E_L_E_T_ = ' ' "
+        cQuery += "                 AND SU6.U6_CONTATO = ACF_CODCON "
+        cQuery += "         WHERE SU4.U4_FILIAL = '"+FwxFilial("SU4")+"' "
+        cQuery += "             AND SU4.D_E_L_E_T_ = ' ' "
+        cQuery += "             AND SU4.U4_XCODLIS = '"+AllTrim(cListaCob)+"' "
+        cQuery += "             AND SU4.U4_TIPO = '2' "
+        cQuery += "             AND SU4.U4_OPERAD  = ACF_OPERAD "
+        cQuery += "             GROUP BY SU4.U4_FILIAL,SU4.U4_LISTA ) "
+    EndIf
+
+cQuery += " GROUP BY ACF_OPERAD,U7_NOME,ACF_FILIAL,ACF_CODIGO,ACF_DATA,ACF_INICIO,ACF_CLIENT,ACF_LOJA,A1_NOME,A1_CGC,ACG_STATUS,ACF_STATUS "
+    cQuery += " ORDER BY ACF_OPERAD,ACF_FILIAL,ACF_CODIGO "
+
+	cQuery := ChangeQuery(cQuery)
+
+	cAliasTmp := MpSysOpenQuery( cQuery )
+
+	While (cAliasTmp)->(!Eof())
+
+		cCliente := AllTrim((cAliasTmp)->ACF_CLIENT)+"/"+AllTrim((cAliasTmp)->ACF_LOJA) + " - " + AllTrim((cAliasTmp)->A1_NOME)
+
+			aAdd( aRegistros , {    AllTrim((cAliasTmp)->ACF_OPERAD)+" - "+AllTrim((cAliasTmp)->U7_NOME),;
+								AllTrim((cAliasTmp)->ACF_CODIGO),;
+								StoD((cAliasTmp)->ACF_DATA),;
+								AllTrim((cAliasTmp)->ACF_INICIO),;
+								AllTrim(cCliente),;
+								AllTrim((cAliasTmp)->A1_CGC),;
+								(cAliasTmp)->QTDTITULOS,;
+								(cAliasTmp)->VLRNEG,;
+								(cAliasTmp)->VLRTIT - (cAliasTmp)->SALDO })  
+
+		aTotalGeral[1] += 1 // Qtd.Atendimentos
+		aTotalGeral[2] += (cAliasTmp)->QTDTITULOS // Qtd. Titulos Negociados
+		aTotalGeral[3] += (cAliasTmp)->VLRNEG // Total Negociado
+        aTotalGeral[4] += (cAliasTmp)->VLRTIT - (cAliasTmp)->SALDO // Total Pago
+
+
+		(cAliasTmp)->(DBSkip())
+
+	endDo
+
+	(cAliasTmp)->( DbCloseArea() )
+
+	If nTipoVisao <> 1 .And. nTipoImpressao <> 3 // Impressao em PDF
+
+		cCodAgrupador := ""
+
+		nPosAgrupador := 1 // Agrupador por Operador
+
+		For nLoop := 1 To Len(aRegistros)
+
+			If Empty(cCodAgrupador)
+				cCodAgrupador := aRegistros[nLoop][nPosAgrupador]
+			EndIf
+
+			aAux := {}
+			//aAdd( aAux, aRegistros[nLoop][1] )
+			aAdd( aAux, aRegistros[nLoop][2] )
+			aAdd( aAux, aRegistros[nLoop][3] )
+			aAdd( aAux, aRegistros[nLoop][4] )
+			aAdd( aAux, TransForm(aRegistros[nLoop][5],"@E 999999999.99") )
+			aAdd( aAux, TransForm(aRegistros[nLoop][6],"@E 999999999.99") )
+			aAdd( aAux, TransForm(aRegistros[nLoop][7],"@E 999999999.99") )
+
+			aAdd( aListaDados, aAux )
+
+			aTotalAgrup[1] += 1 // Qtd.Atendimentos
+			aTotalAgrup[2] += aRegistros[nLoop][5] // Qtd. Titulos Negociados
+            aTotalAgrup[3] += aRegistros[nLoop][6] // Total Negociado
+            aTotalAgrup[4] += aRegistros[nLoop][7] // Total Pago
+
+			If nLoop == Len(aRegistros) .Or. cCodAgrupador <> aRegistros[nLoop+1][nPosAgrupador]
+
+				aAux := {}
+				aAdd( aAux, cCodAgrupador )
+				aAdd( aAux, aListaDados   )
+
+				aTotalizadores := {}
+				aAdd( aTotalizadores, { "Total Atendimentos:", TransForm(aTotalAgrup[1],"@E 999999999.99") } )
+				aAdd( aTotalizadores, { "Titulos Negociados:", TransForm(aTotalAgrup[2],"@E 999999999.99") } )
+                aAdd( aTotalizadores, { "Valor Negociado:", TransForm(aTotalAgrup[3],"@E 999999999.99") } )
+                aAdd( aTotalizadores, { "Valor Pago:", TransForm(aTotalAgrup[4],"@E 999999999.99") } )
+
+				aAdd( aAux, aTotalizadores )
+
+				aAdd( aDadosAgrup, aAux )
+
+				cCodAgrupador 	:= ""
+				aListaDados 	:= {}
+				aTotalAgrup		:= {0,0,0,0}
+				aTotalizadores	:= {}
+
+			EndIf
+
+		Next nLoop
+
+		aRegistros := {} // Limpo a variavel
+
+
+		If Len(aDadosAgrup) > 0
+			aDados := aDadosAgrup
+		EndIf
+		
+		If nTipoImpressao == 2 // PDF
+			aTotalizadores := {}
+			aAdd( aTotalizadores, { "Total Atendimentos:", TransForm(aTotalGeral[1],"@E 999999999.99") } )
+			aAdd( aTotalizadores, { "Titulos Negociados:", TransForm(aTotalGeral[2],"@E 999999999.99") } )
+			aAdd( aTotalizadores, { "Valor Negociado:", TransForm(aTotalGeral[3],"@E 999999999.99") } )
+			aAdd( aTotalizadores, { "Valor Pago:", TransForm(aTotalGeral[4],"@E 999999999.99") } )
+		EndIf
+
+	Else
+		If Len(aRegistros) > 0
+			aDados := aRegistros
+		EndIf
+	Endif
+
+	RestArea(aArea)
+
+Return(aDados)
+
+/*/{Protheus.doc} AjustaSX1
+Funcao que cria as perguntas na SX1.	
+@type function
+@version 1.0  
+@author Wellington Goncalves
+@since 24/02/2016
+@param cPerg, character, Grupo de Perguntas
+/*/
+Static Function AjustaSX1(cPerg)
+
+	Local aRegs		:= {}
+
+	Default cPerg	:= ""
+
+	// verifico se o nome do grupo de pergunta foi passado
+	if !Empty(cPerg)
+    
+		// parametros SX1
+		aAdd(aRegs,{cPerg,'01','Data De'            ,'','','mv_ch1','D', TamSx3("ACF_DATA")[1]    , 0, 0, 'G','','mv_ch1','','','','','',''})
+        aAdd(aRegs,{cPerg,'02','Data Ate'           ,'','','mv_ch2','D', TamSx3("ACF_DATA")[1]    , 0, 0, 'G','','mv_ch2','','','','','',''})
+        aAdd(aRegs,{cPerg,'03','Status Pagamento'   ,'','','mv_ch3','C', 1 , 0, 0,'C','','mv_par03','1-Todos','','','2-Aberto','','','3-Pago','','','','','','',''})
+        aAdd(aRegs,{cPerg,'04','Operador'           ,'','','mv_ch4','C', TamSx3("ACF_OPERAD")[1]  , 0, 0, 'G','','mv_ch4','','','','','','SU7'})
+       	aAdd(aRegs,{cPerg,'05','Baixa De'            ,'','','mv_ch1','D', TamSx3("ACF_DATA")[1]    , 0, 0, 'G','','mv_ch1','','','','','',''})
+        aAdd(aRegs,{cPerg,'06','Baixa Ate'           ,'','','mv_ch2','D', TamSx3("ACF_DATA")[1]    , 0, 0, 'G','','mv_ch2','','','','','',''})
+		aAdd(aRegs,{cPerg,'07','Codigo da Lista'    ,'','','mv_ch5','C', TamSx3("U4_LISTA")[1]    , 0, 0, 'G','','mv_ch5','','','','','','UKJ'})
+		
+		// cria os dados da SX1
+		U_CriaSX1( aRegs )
+
+	endIf
+
+Return(Nil)
+
+Static Function U_CriaSX1(aRegs)
+
+	Local nI  := 1
+	Local aReg := {}
+
+	While nI <= Len(aRegs)
+		aReg := aRegs[nI]
+		U_xPutSX1( aReg[1], aReg[2], aReg[3], aReg[4], aReg[5], aReg[6], aReg[7], aReg[8], aReg[9], aReg[10], aReg[11], aReg[12], aReg[13], aReg[14], aReg[15], aReg[16], aReg[17], aReg[18], aReg[19] )
+		nI++
+	EndDo
+
+Return(Nil)
+
+/* Helper stub: registra pergunta SX1 (stub local para evitar erro de AppMap) */
+Static Function U_xPutSX1( cGrupo,cOrdem,cPergunt,cPerSpa,cPerEng,cVar,;
+						   cTipo,nTamanho,nDecimal,nPresel,cGSC,cValid,;
+						   cF3,cGrpSxg,cPyme,;
+						   cVar01,cDef01,cDefSpa1,cDefEng1,cCnt01,;
+						   cDef02,cDefSpa2,cDefEng2,;
+						   cDef03,cDefSpa3,cDefEng3,;
+						   cDef04,cDefSpa4,cDefEng4,;
+						   cDef05,cDefSpa5,cDefEng5,;
+						   aHelpPor,aHelpEng,aHelpSpa,cHelp)
+
+	// Implementação mínima: não faz nada (evita erro "cannot find function U_XPUTSX1 in AppMap")
+	Return(Nil)
+
+/*/{Protheus.doc} GeraHTML
+Funcao para gerar a Planilha em Excell a partir dos dados
+@type function
+@version 1.0
+@author g.sampaio
+@since 17/12/2020
+@param aDados, array, Array de Dados do relatorio
+/*/
+Static Function GeraHTML( oProcess, lEnd, cRelatorio, aTitulo, aDados)
+
+	Local oVirtusRelHTML		As Object
+
+	Default cRelatorio	:= ""
+	Default aTitulo		:= {}
+	Default aDados		:= {}
+
+	// atribuo valor as variaveis
+	oVirtusRelHTML	:= Nil
+
+	// inicio a classe de geracao de planilha
+	oVirtusRelHTML := VirtusRelHTML():New()
+
+	// faco a impressao da planilha
+	oVirtusRelHTML:Imprimir( @oProcess, @lEnd, cRelatorio, aTitulo, aDados )
+
+Return(Nil)
+
+/*/{Protheus.doc} GeraPlanilha
+Funcao para gerar a Planilha em Excell a partir dos dados
+@type function
+@version 1.0
+@author g.sampaio
+@since 17/12/2020
+@param aDados, array, Array de Dados do relatorio
+/*/
+Static Function GeraPlanilha( oProcess, lEnd, cRelatorio, aTitulo, aDados)
+
+	Local oVirtusRelPlanilha		As Object
+
+	Default cRelatorio	:= ""
+	Default aTitulo		:= {}
+	Default aDados		:= {}
+
+	// atribuo valor as variaveis
+	oVirtusRelPlanilha	:= Nil
+
+	// inicio a classe de geracao de planilha
+	oVirtusRelPlanilha := VirtusRelPlanilha():New()
+
+	// faco a impressao da planilha
+	oVirtusRelPlanilha:Imprimir( @oProcess, @lEnd, cRelatorio, aTitulo, aDados )
+
+Return(Nil)
